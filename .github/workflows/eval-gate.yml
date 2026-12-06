@@ -1,0 +1,32 @@
+name: eval-gate
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  gate:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 8.0.x
+
+      - name: Build
+        run: dotnet build Desk.sln -c Release --nologo
+
+      - name: Test
+        run: dotnet test Desk.sln -c Release --no-build --nologo
+
+      - name: Backtest regression
+        run: dotnet run --project src/Desk.Backtest/Desk.Backtest.csproj -c Release --no-build -- artifacts
+
+      - name: Upload backtest report
+        uses: actions/upload-artifact@v4
+        with:
+          name: backtest-report
+          path: |
+            artifacts/backtest-report.json
+            artifacts/backtest-report.md

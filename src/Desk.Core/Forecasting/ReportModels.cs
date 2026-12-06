@@ -1,0 +1,104 @@
+namespace Desk.Forecasting;
+
+public sealed record ModelScore
+{
+    public string Name { get; init; } = "";
+    public string DisplayName { get; init; } = "";
+    public string Version { get; init; } = "";
+    public double Mae { get; init; }
+    public double Pinball { get; init; }
+    public double PinballAtMedian { get; init; }
+    public double Coverage { get; init; }
+    public int Points { get; init; }
+}
+
+public sealed record HorizonScore
+{
+    public int Horizon { get; init; }
+    public double Mae { get; init; }
+    public int Points { get; init; }
+}
+
+public sealed record FundScore
+{
+    public string FundId { get; init; } = "";
+    public double Mae { get; init; }
+    public int Points { get; init; }
+}
+
+public sealed record PromotionRecord
+{
+    public string Challenger { get; init; } = "";
+    public string Against { get; init; } = "";
+    public double ChallengerMae { get; init; }
+    public double IncumbentMae { get; init; }
+    public double MaeImprovement { get; init; }
+    public bool MarginMet { get; init; }
+    public bool SignedOff { get; init; }
+    public string Outcome { get; init; } = "";
+    public string Reason { get; init; } = "";
+}
+
+public sealed record FundDrift
+{
+    public string FundId { get; init; } = "";
+    public double PsiNet { get; init; }
+    public double PsiSubscriptions { get; init; }
+    public double PsiRedemptions { get; init; }
+}
+
+public sealed record DriftReport
+{
+    public double MaxPsi { get; init; }
+    public double PsiNet { get; init; }
+    public double PsiSubscriptions { get; init; }
+    public double PsiRedemptions { get; init; }
+    public string PsiBand { get; init; } = "";
+    public double RollingMae { get; init; }
+    public double RollingRatio { get; init; }
+    public bool RetrainRecommended { get; init; }
+    public string Reason { get; init; } = "";
+    public List<FundDrift> ByFund { get; init; } = new();
+}
+
+public sealed record BacktestReport
+{
+    public string Fingerprint { get; init; } = "";
+    public string PipelineVersion { get; init; } = "";
+    public int Seed { get; init; }
+    public int OriginsScored { get; init; }
+    public int PointsScored { get; init; }
+    public int RefitStride { get; init; }
+    public string PrimaryMetric { get; init; } = "";
+    public double NominalCoverage { get; init; }
+    public double MaeMargin { get; init; }
+    public double MinCoverage { get; init; }
+    public string Champion { get; init; } = "";
+    public string ChampionVersion { get; init; } = "";
+    public List<ModelScore> Models { get; init; } = new();
+    public List<HorizonScore> ChampionByHorizon { get; init; } = new();
+    public List<FundScore> ChampionByFund { get; init; } = new();
+    public List<PromotionRecord> Promotions { get; init; } = new();
+    public DriftReport Drift { get; init; } = new();
+}
+
+public static class ModelCatalog
+{
+    public static string Display(string name) => name switch
+    {
+        "naive" => "Naive horizon mean",
+        "statistical" => "Ridge calendar",
+        "fasttree" => "ML.NET FastTree",
+        _ => name,
+    };
+
+    public static string Version(string name) => name switch
+    {
+        "naive" => "naive-1.0.0",
+        "statistical" => "statistical-1.0.0",
+        "fasttree" => "fasttree-1.0.0",
+        _ => name + "-0.0.0",
+    };
+
+    public static readonly string[] BakeOffOrder = ["naive", "statistical", "fasttree"];
+}

@@ -1,2 +1,87 @@
-# cashladder
-Personal portfolio project (synthetic data only)
+# Fund operations cash ladder
+
+Synthetic data. Personal portfolio project. Not a real treasury system.
+
+The name on the screen is a placeholder. It is defined once, as `Name` in [`src/Desk.Core/ProductInfo.cs`](src/Desk.Core/ProductInfo.cs). The API and the Angular shell read it from there. Rename the desk by editing that constant.
+
+This is a forecast desk for three fictional funds. It builds a 10-business-day cash ladder from known flows (trade settlements, subscriptions, redemptions, dividends, fees, FX), forecasts the flows that are not known yet, and draws an interval around closing cash. It flags a shortfall when the low end of the interval is under the buffer, and idle cash when the midpoint is over the sweep threshold. Each flag cites the known flows behind it. The draft action is "request funding" or "sweep". Nothing is marked accepted until a person approves or rejects it, and that decision is appended to a hash-chained log.
+
+The forecast bake-off is walk-forward: a naive horizon mean, a ridge model with calendar features, and ML.NET FastTree. They are scored with MAE, pinball loss, and interval coverage. A challenger is promoted only if it beats the champion by 5% MAE, does not worsen pinball by more than 2%, keeps coverage at or above 70%, and a person signs off. A PSI and rolling-error monitor says when to refit. The refit still cannot take the pin on its own.
+
+Measured on this seed, FastTree is the champion (MAE £88,443, pinball £23,278, coverage 74.50%). Ridge is not promoted: its MAE is 41% higher. The full table is in [`docs/ADR-001.md`](docs/ADR-001.md) and [`artifacts/backtest-report.md`](artifacts/backtest-report.md).
+
+## Two-minute demo
+
+1. Start the stack (below) and open <http://localhost:8080>. The header shows the product name. The banner is the synthetic-data line.
+2. Stay on **Harbour Sterling Bond**. The first ladder day drops under the buffer. That drop is a seeded equity purchase that is already known, not a guessed flow. The band is the published interval.
+3. Open **Flags**, then the Harbour shortfall. The note cites that purchase and the computed closing numbers. The linear terms underneath are a ridge attribution, not the production closing cash.
+4. Type your name and **Approve** the funding draft. Cash does not move. Open **Governance log** and check the new `action_approved` row and "chain intact".
+5. Open **Scorecard**. FastTree is the champion. The ridge challenger is `rejected_margin`. Northwind's subscription PSI is in the retrain band because the generator planted a regime shift. **Run refit** records an evaluation; it does not replace the pin unless the margin is cleared and the sign-off box is ticked.
+
+## Run with Docker
+
+Docker Desktop on Windows, Linux containers (the usual setting). From the repository root:
+
+```bash
+docker compose up --build
+```
+
+Then open <http://localhost:8080>. The first build publishes the API and runs the backtest inside the image, so give it a few minutes. Later starts are quicker. The database is a named volume, not a Windows path, so Docker Desktop does not need a drive share. The dashboard container shares the API container's network, and port 8080 on the host is the only one published.
+
+No API key is required. The explainer is the template.
+
+Optional local model, still with no key in git. Put these in a `.env` file next to `docker-compose.yml` (that file is gitignored; `.env.example` lists the names):
+
+```bash
+EXPLAINER_PROVIDER=ChatClient
+CHAT_ENDPOINT=http://host.docker.internal:11434/v1
+CHAT_MODEL=llama3.2
+CHAT_API_KEY=ollama
+```
+
+`host.docker.internal` reaches Ollama on the Windows host. If the completion contains a number that is not in the computed flag, the desk discards it and uses the template.
+
+Stop with `docker compose down`. Add `-v` if you also want the governance database removed.
+
+## Run without Docker
+
+.NET 8 SDK:
+
+```bash
+dotnet test Desk.sln -c Release
+dotnet run --project src/Desk.Backtest/Desk.Backtest.csproj -c Release -- artifacts
+dotnet run --project src/Desk.Api/Desk.Api.csproj
+```
+
+The API listens on <http://localhost:5080>. For the Angular UI:
+
+```bash
+cd web
+npm ci
+npm start
+```
+
+The dev server proxies `/api` to port 5080 and opens on <http://localhost:4200>.
+
+## Eval gate
+
+[`.github/workflows/eval-gate.yml`](.github/workflows/eval-gate.yml) builds the solution, runs the tests, and runs the backtest again. The suite fails if:
+
+- the champion's MAE or pinball is more than 5% worse than [`baselines/champion-metrics.json`](baselines/champion-metrics.json),
+- interval coverage falls by more than 3 percentage points,
+- the champion name, flow count, or net cash changes,
+- a template explanation contains a number that is not in the computed flag.
+
+## Layout
+
+| Path | What it is |
+| --- | --- |
+| `src/Desk.Core` | Synthetic book, walk-forward, promotion rule, drift, template explainer, governance log |
+| `src/Desk.Api` | HTTP API. Optional `IChatClient` explainer |
+| `src/Desk.Backtest` | Writes `artifacts/backtest-report.json` and `.md` |
+| `web` | Angular ladder, flags, queue, scorecard, log |
+| `docs/MODEL_CARD.md` | What the model is and is not |
+| `docs/RISK_REGISTER.md` | Controls and what they do not cover |
+| `docs/ADR-001.md` | Why FastTree is the pin, from the measured bake-off |
+
+England and Wales bank holidays are embedded from the public list at <https://www.gov.uk/bank-holidays> so the demo does not call the network.

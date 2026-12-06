@@ -1,0 +1,16 @@
+bin/
+obj/
+node_modules/
+dist/
+.angular/
+*.user
+*.suo
+.vs/
+.idea/
+data/*.db
+data/*.db-*
+.env
+*.log
+TestResults/
+web/.angular/
+coverage/
