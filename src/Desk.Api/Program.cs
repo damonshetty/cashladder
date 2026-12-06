@@ -58,7 +58,7 @@ app.MapGet("/health", (DeskRuntime desk) => Results.Ok(new
     status = "ok",
     name = ProductInfo.Name,
     explainer = desk.Explainer.ProviderId,
-    champion = desk.Report.Champion,
+    pin = desk.Report.ProductionPin,
 }));
 
 app.MapGet("/api/meta", (DeskRuntime desk) => Results.Ok(new
@@ -70,9 +70,12 @@ app.MapGet("/api/meta", (DeskRuntime desk) => Results.Ok(new
     seed = desk.Book.Seed,
     explainer = desk.Explainer.ProviderId,
     explainerVersion = desk.Explainer.Version,
-    champion = desk.Report.Champion,
-    championVersion = desk.Report.ChampionVersion,
-    modelName = ModelCatalog.Display(desk.Report.Champion),
+    pin = desk.Report.ProductionPin,
+    pinVersion = desk.Report.ProductionPinVersion,
+    proposal = desk.Report.Champion,
+    proposalVersion = desk.Report.ChampionVersion,
+    modelName = ModelCatalog.Display(string.IsNullOrWhiteSpace(desk.Report.ProductionPin) ? desk.Report.Champion : desk.Report.ProductionPin),
+    exampleSignOff = desk.Report.ExampleSignOff.Label,
 }));
 
 app.MapGet("/api/funds", (DeskRuntime desk) => Results.Ok(desk.Book.Funds.Select(fund => new
@@ -132,8 +135,25 @@ app.MapGet("/api/scorecard", (DeskRuntime desk) => Results.Ok(new
     minCoverage = PromotionRule.MinCoverage,
 }));
 
-app.MapPost("/api/promotions/{challenger}/signoff", (string challenger, SignOffBody body, DeskRuntime desk) =>
-    Results.Ok(desk.SignOff(challenger, body.Actor, body.Note)));
+app.MapPost("/api/promotions/{challenger}/signoff", (string challenger, SignOffBody? body, DeskRuntime desk) =>
+{
+    if (body is null)
+    {
+        return Results.BadRequest(new { error = "A name is required." });
+    }
+
+    return Results.Ok(desk.SignOff(challenger, body.Actor, body.Note));
+});
+
+app.MapPost("/api/intervals/{model}/signoff", (string model, SignOffBody? body, DeskRuntime desk) =>
+{
+    if (body is null)
+    {
+        return Results.BadRequest(new { error = "A name is required." });
+    }
+
+    return Results.Ok(desk.SignOffInterval(model, body.Actor, body.Note));
+});
 
 app.MapPost("/api/retrain", (RetrainBody body, DeskRuntime desk) =>
     Results.Ok(desk.Retrain(body.Actor, body.SignOff)));

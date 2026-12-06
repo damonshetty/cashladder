@@ -37,12 +37,35 @@ FastTree by horizon (MAE): day 1 £12,345, day 2 £13,705, then £45,323, £63,7
 
 ## Production pin
 
-**fasttree-1.0.0** is the champion. See `docs/ADR-001-model-choice.md`.
+The opening pin is `naive-1.0.0`. The book stores one example sign-off for it, labelled "Example sign-off in the synthetic book. Not a live approval." The bake-off does not sign a model.
 
-The promotion rule is fixed in code: a challenger is promoted only if its MAE is at least 5% lower, its pinball loss is not more than 2% worse, its interval coverage is at least 70%, **and** a person signs off. The seeded role `synthetic-ops-lead` is a label in the synthetic book, not a colleague.
+A challenger is promoted only if its MAE is at least 5% lower, its pinball loss is not more than 2% worse, its interval coverage is at least 70%, and a person signs off on the scorecard.
 
-- FastTree against the naive incumbent: MAE improvement **54.93%**, coverage 74.50%, signed off, **promoted**.
-- Ridge against FastTree: MAE is **41.01% worse**, **rejected_margin**. Ridge does beat naive (about 36.4% lower MAE) and that is not enough once FastTree is the pin.
+- FastTree against naive: MAE improvement **54.93%**, coverage 74.50%, margin met, **pending_signoff**. The ladder keeps serving naive until that signature.
+- Ridge against FastTree: MAE is **41.01% worse**, **rejected_margin**. Ridge does beat naive (about 36.4% lower MAE). That is not enough once a stronger proposal is already waiting.
+
+## How the interval is calibrated
+
+The "before" band is a residual quantile interval. Inside each walk-forward refit, and only on origins already in the past:
+
+1. Fit the point forecast on the earlier part of the window.
+2. On a calibration slice the point fit did not see, take the 10th and 90th percentiles of (actual − forecast), one pair per horizon. Adding those to a new forecast is the before band. For FastTree that band covered **74.50%** of later points. The target is 80%, so the band was narrow.
+
+The "after" band is split conformal prediction, the same adjustment conformalised quantile regression uses:
+
+1. Cut that past calibration slice in half by time. The first half estimates the 10/90 percentiles. The second half is held out from those percentiles.
+2. On each second-half point, score the miss: `max(lower − actual, actual − upper)`. A point inside the band gets a negative score. A point outside gets the distance past the nearest edge.
+3. Take one quantile of those scores. With n scores and a 20% miss rate, the rank is `ceil((n + 1) × 0.80)`, counted from the smallest score. Add that number to both ends of the band.
+
+The origin being scored is always later than both halves. No future residual is used. The finite-sample rank is what keeps the calibration slice itself near 80% coverage; the test coverage is what we report.
+
+| Model | Pinball before (£) | Coverage before | Pinball after (£) | Coverage after | Decision |
+| --- | ---: | ---: | ---: | ---: | --- |
+| Naive horizon mean | 45,588.44 | 76.88% | 48,472.37 | 80.41% | rejected_margin. The band moved 2.7 points closer to 80%, short of the 3-point margin |
+| Ridge calendar | 29,144.10 | 75.02% | 29,423.40 | 79.70% | pending_signoff. Coverage moved 4.7 points closer and pinball rose 1.0%, inside the 2% slack |
+| ML.NET FastTree | 23,278.18 | 74.50% | 23,761.15 | 79.58% | rejected_margin. Coverage moved 5.1 points closer, but pinball rose 2.1%, past the 2% slack |
+
+An interval challenger is kept only when coverage moves at least 3 percentage points closer to 80%, pinball is not more than 2% worse, coverage stays at least 70%, and a person signs it. FastTree's calibrated band is the one that repairs the narrow leader interval, and the rule does not serve it. Ridge's calibrated band is waiting on the scorecard. Until a cleared calibration is signed, the ladder uses the before band.
 
 ## Drift and retrain
 
@@ -60,7 +83,7 @@ Default explainer `template-1.0.0` prints only fields on the computed flag conte
 
 ## Limits
 
-- Coverage is **74.50%** against an 80% nominal band. The intervals are a little narrow. That is acceptable under the 70% floor and is not a reason to pretend the band is calibrated.
+- The served FastTree band covers **74.50%** against an 80% target. Split conformal lifts that to 79.58% and raises pinball by 2.1%, which the rule rejects. Do not describe the served band as an 80% interval.
 - FastTree will not explain itself. The flag text uses a ridge attribution of the same features, labelled as an attribution of uncertain cash, not as the production closing number.
 - The Northwind cash balance ends high because the planted regime raises subscriptions more than redemptions. That is a generator fact, not a forecast of a real fund.
 - Metrics will change if the generator seed, the feature set, or the refit stride changes. The CI gate fails if the champion MAE or pinball rises by more than 5%, or coverage falls by more than 3 percentage points, or the champion name changes.

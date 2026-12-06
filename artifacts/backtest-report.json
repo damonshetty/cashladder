@@ -1,6 +1,6 @@
 {
-  "fingerprint": "20261206|1|7218|39491020.28|2026-12-04",
-  "pipelineVersion": "1",
+  "fingerprint": "20261206|2|7218|39491020.28|2026-12-04",
+  "pipelineVersion": "2",
   "seed": 20261206,
   "originsScored": 373,
   "pointsScored": 11190,
@@ -11,6 +11,14 @@
   "minCoverage": 0.7,
   "champion": "fasttree",
   "championVersion": "fasttree-1.0.0",
+  "productionPin": "naive",
+  "productionPinVersion": "naive-1.0.0",
+  "exampleSignOff": {
+    "model": "naive",
+    "version": "naive-1.0.0",
+    "label": "Example sign-off in the synthetic book. Not a live approval.",
+    "isLiveApproval": false
+  },
   "models": [
     {
       "name": "naive",
@@ -20,6 +28,11 @@
       "pinball": 45588.435320306824,
       "pinballAtMedian": 98114.73471408446,
       "coverage": 0.7688114387846291,
+      "pinballBefore": 45588.435320306824,
+      "coverageBefore": 0.7688114387846291,
+      "pinballAfter": 48472.37230188592,
+      "coverageAfter": 0.8041108132260947,
+      "intervalMethod": "residual-quantiles",
       "points": 11190
     },
     {
@@ -30,6 +43,11 @@
       "pinball": 29144.096743809856,
       "pinballAtMedian": 62356.28081017465,
       "coverage": 0.7502234137622877,
+      "pinballBefore": 29144.096743809856,
+      "coverageBefore": 0.7502234137622877,
+      "pinballAfter": 29423.401303734165,
+      "coverageAfter": 0.7969615728328865,
+      "intervalMethod": "residual-quantiles",
       "points": 11190
     },
     {
@@ -40,7 +58,47 @@
       "pinball": 23278.1839471999,
       "pinballAtMedian": 44221.56225842734,
       "coverage": 0.7450402144772118,
+      "pinballBefore": 23278.1839471999,
+      "coverageBefore": 0.7450402144772118,
+      "pinballAfter": 23761.15203563538,
+      "coverageAfter": 0.7957998212689902,
+      "intervalMethod": "residual-quantiles",
       "points": 11190
+    }
+  ],
+  "intervals": [
+    {
+      "model": "naive",
+      "pinballBefore": 45588.435320306824,
+      "coverageBefore": 0.7688114387846291,
+      "pinballAfter": 48472.37230188592,
+      "coverageAfter": 0.8041108132260947,
+      "marginMet": false,
+      "signedOff": false,
+      "outcome": "rejected_margin",
+      "reason": "Coverage does not move at least 3 points closer to the 80% band, so the adjustment is not used."
+    },
+    {
+      "model": "statistical",
+      "pinballBefore": 29144.096743809856,
+      "coverageBefore": 0.7502234137622877,
+      "pinballAfter": 29423.401303734165,
+      "coverageAfter": 0.7969615728328865,
+      "marginMet": true,
+      "signedOff": false,
+      "outcome": "pending_signoff",
+      "reason": "The calibrated band is closer to 80% and pinball stays within 2%. A person still has to sign off before it is served."
+    },
+    {
+      "model": "fasttree",
+      "pinballBefore": 23278.1839471999,
+      "coverageBefore": 0.7450402144772118,
+      "pinballAfter": 23761.15203563538,
+      "coverageAfter": 0.7957998212689902,
+      "marginMet": false,
+      "signedOff": false,
+      "outcome": "rejected_margin",
+      "reason": "Pinball loss is more than 2% worse, so the wider band is not used."
     }
   ],
   "championByHorizon": [
@@ -120,9 +178,9 @@
       "incumbentMae": 196229.46942816893,
       "maeImprovement": 0.5492872463316227,
       "marginMet": true,
-      "signedOff": true,
-      "outcome": "promoted",
-      "reason": "The challenger beat the incumbent by the margin and a person signed off."
+      "signedOff": false,
+      "outcome": "pending_signoff",
+      "reason": "The metrics clear the margin. A person still has to sign off before this model can serve."
     },
     {
       "challenger": "statistical",

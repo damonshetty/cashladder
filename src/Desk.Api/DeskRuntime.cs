@@ -15,12 +15,14 @@ public sealed class DeskRuntime : IDisposable
     private BacktestReport _report;
     private LiveDesk _live;
 
+    private readonly HashSet<string> _signedIntervals = new(StringComparer.Ordinal);
+
     public DeskRuntime(IConfiguration configuration, IExplainer explainer, ILogger<DeskRuntime> logger)
     {
         _explainer = explainer;
         _book = SyntheticBookGenerator.Generate();
         _report = ReportStore.LoadOrCompute(_book);
-        _live = LiveDesk.Create(_book, _report.Champion);
+        _live = LiveDesk.Create(_book, string.IsNullOrWhiteSpace(_report.ProductionPin) ? _report.Champion : _report.ProductionPin);
         var connection = configuration.GetConnectionString("App") ?? "Data Source=data/desk.db";
         _log = new GovernanceLog(connection);
         if (_log.Count == 0)
@@ -162,12 +164,59 @@ public sealed class DeskRuntime : IDisposable
             };
             _report = _report with
             {
-                Champion = challenger,
-                ChampionVersion = ModelCatalog.Version(challenger),
+                ProductionPin = challenger,
+                ProductionPinVersion = ModelCatalog.Version(challenger),
                 Promotions = _report.Promotions.Select(item => item.Challenger == challenger ? signed : item).ToList(),
             };
-            _live = LiveDesk.Create(_book, challenger);
-            _log.Append(GovEvents.ModelPromoted, actor, new { challenger, note, signed.ChallengerMae, signed.Against });
+            _live = LiveDesk.Create(_book, challenger, _signedIntervals.Contains(challenger));
+            _log.Append(GovEvents.ModelPromoted, actor, new
+            {
+                challenger,
+                note,
+                signed.ChallengerMae,
+                signed.Against,
+                example = false,
+                isLiveApproval = true,
+            });
+            return signed;
+        }
+    }
+
+    public IntervalComparison SignOffInterval(string model, string actor, string? note)
+    {
+        actor = (actor ?? "").Trim();
+        note = (note ?? "").Trim();
+        if (actor.Length is < 1 or > 80)
+        {
+            throw new ArgumentException("Enter your name (80 characters at most).");
+        }
+
+        lock (_gate)
+        {
+            var pending = _report.Intervals.FirstOrDefault(item =>
+                item.Model == model && item.Outcome == "pending_signoff" && item.MarginMet);
+            if (pending is null)
+            {
+                throw new InvalidOperationException("That calibration is not waiting for sign-off.");
+            }
+
+            var signed = pending with
+            {
+                SignedOff = true,
+                Outcome = "promoted",
+                Reason = "A person signed off the calibrated intervals after they cleared the margin.",
+            };
+            _signedIntervals.Add(model);
+            _report = _report with
+            {
+                Intervals = _report.Intervals.Select(item => item.Model == model ? signed : item).ToList(),
+            };
+            if (_report.ProductionPin == model)
+            {
+                _live = LiveDesk.Create(_book, model, serveCalibrated: true);
+            }
+
+            _log.Append("interval_signed_off", actor, new { model, note, example = false, isLiveApproval = true });
             return signed;
         }
     }
@@ -265,7 +314,16 @@ public sealed class DeskRuntime : IDisposable
     private void Seed()
     {
         var clock = new DateTimeOffset(_book.AsOf.ToDateTime(new TimeOnly(18, 0)), TimeSpan.Zero);
-        _log.Append(GovEvents.BookGenerated, "synthetic-ops-lead", new
+        _log.Append(GovEvents.ModelPromoted, "example-sign-off", new
+        {
+            example = true,
+            isLiveApproval = false,
+            model = _report.ExampleSignOff.Model,
+            version = _report.ExampleSignOff.Version,
+            label = _report.ExampleSignOff.Label,
+        }, clock);
+        clock = clock.AddMinutes(1);
+        _log.Append(GovEvents.BookGenerated, "example-sign-off", new
         {
             _book.Seed,
             flows = _book.Flows.Count,
@@ -273,7 +331,7 @@ public sealed class DeskRuntime : IDisposable
             funds = _book.Funds.Select(f => f.Id).ToArray(),
         }, clock);
         clock = clock.AddMinutes(1);
-        _log.Append(GovEvents.BacktestCompleted, "synthetic-ops-lead", new
+        _log.Append(GovEvents.BacktestCompleted, "bake-off", new
         {
             _report.Champion,
             _report.ChampionVersion,
@@ -290,11 +348,11 @@ public sealed class DeskRuntime : IDisposable
                 "pending_signoff" => GovEvents.ModelPending,
                 _ => GovEvents.ModelRejected,
             };
-            _log.Append(type, "synthetic-ops-lead", promotion, clock);
+            _log.Append(type, "bake-off", promotion, clock);
         }
 
         clock = clock.AddMinutes(1);
-        _log.Append(GovEvents.DriftNoted, "synthetic-ops-lead", new
+        _log.Append(GovEvents.DriftNoted, "bake-off", new
         {
             _report.Drift.MaxPsi,
             _report.Drift.PsiBand,
@@ -305,7 +363,7 @@ public sealed class DeskRuntime : IDisposable
         foreach (var flag in _live.Flags)
         {
             clock = clock.AddMinutes(1);
-            _log.Append(GovEvents.ActionDrafted, "synthetic-ops-lead", new
+            _log.Append(GovEvents.ActionDrafted, "bake-off", new
             {
                 actionId = flag.ActionId,
                 flagId = flag.Id,

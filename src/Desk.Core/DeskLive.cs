@@ -128,13 +128,13 @@ public sealed class LiveDesk
     public LockedScore PreviousClose { get; }
     public LockedScore HorizonLock { get; }
 
-    public static LiveDesk Create(SyntheticBook book, string champion)
+    public static LiveDesk Create(SyntheticBook book, string champion, bool serveCalibrated = false)
     {
         var view = BookView.Build(book);
         var asOf = view.AsOfIndex;
         var ladders = new List<FundLadder>();
         var flags = new List<FlagDraft>();
-        using (var model = ModelFitter.FitOne(view, champion, asOf, earliestOrigin: 0))
+        using (var model = FitServing(view, champion, asOf, serveCalibrated))
         using (var ridge = (RidgeModel)ModelFitter.FitOne(view, "statistical", asOf, earliestOrigin: 0))
         {
             for (var fund = 0; fund < view.Funds.Count; fund++)
@@ -202,8 +202,8 @@ public sealed class LiveDesk
             champion,
             ladders,
             flags,
-            ScoreLock(view, champion, asOf - 1, 1),
-            ScoreLock(view, champion, asOf - ModelPipeline.Horizon, ModelPipeline.Horizon));
+            ScoreLock(view, champion, asOf - 1, 1, serveCalibrated),
+            ScoreLock(view, champion, asOf - ModelPipeline.Horizon, ModelPipeline.Horizon, serveCalibrated));
     }
 
     private static List<LadderDay> BuildForward(BookView view, ICashModel model, int fund, int origin)
@@ -322,9 +322,16 @@ public sealed class LiveDesk
         };
     }
 
-    private static LockedScore ScoreLock(BookView view, string champion, int origin, int horizon)
+    private static ICashModel FitServing(BookView view, string champion, int origin, bool serveCalibrated)
     {
-        using var model = ModelFitter.FitOne(view, champion, origin, earliestOrigin: 0);
+        var model = ModelFitter.FitOne(view, champion, origin, earliestOrigin: 0);
+        model.ServeCalibrated = serveCalibrated;
+        return model;
+    }
+
+    private static LockedScore ScoreLock(BookView view, string champion, int origin, int horizon, bool serveCalibrated)
+    {
+        using var model = FitServing(view, champion, origin, serveCalibrated);
         var days = new List<LockedDay>();
         double abs = 0;
         double pinball = 0;

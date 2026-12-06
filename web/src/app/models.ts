@@ -6,9 +6,12 @@ export interface Meta {
   seed: number;
   explainer: string;
   explainerVersion: string;
-  champion: string;
-  championVersion: string;
+  pin: string;
+  pinVersion: string;
+  proposal: string;
+  proposalVersion: string;
   modelName: string;
+  exampleSignOff: string;
 }
 
 export interface Fund {
@@ -109,7 +112,24 @@ export interface ModelScore {
   pinball: number;
   pinballAtMedian: number;
   coverage: number;
+  pinballBefore: number;
+  coverageBefore: number;
+  pinballAfter: number;
+  coverageAfter: number;
+  intervalMethod: string;
   points: number;
+}
+
+export interface IntervalComparison {
+  model: string;
+  pinballBefore: number;
+  coverageBefore: number;
+  pinballAfter: number;
+  coverageAfter: number;
+  marginMet: boolean;
+  signedOff: boolean;
+  outcome: string;
+  reason: string;
 }
 
 export interface Promotion {
@@ -128,6 +148,10 @@ export interface Scorecard {
   report: {
     champion: string;
     championVersion: string;
+    productionPin: string;
+    productionPinVersion: string;
+    exampleSignOff: { model: string; version: string; label: string; isLiveApproval: boolean };
+    intervals: IntervalComparison[];
     originsScored: number;
     pointsScored: number;
     primaryMetric: string;

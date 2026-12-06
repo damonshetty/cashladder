@@ -196,13 +196,25 @@ public static class ReportMarkdown
         text.AppendLine();
         text.AppendLine($"Nominal interval `{report.NominalCoverage:P0}`. Promotion margin `{report.MaeMargin:P0}` MAE. Minimum coverage `{report.MinCoverage:P0}`.");
         text.AppendLine();
-        text.AppendLine($"Production champion: `{report.Champion}` (`{report.ChampionVersion}`).");
+        text.AppendLine($"Metric leader: `{report.Champion}` (`{report.ChampionVersion}`). Production pin: `{report.ProductionPin}` (`{report.ProductionPinVersion}`).");
         text.AppendLine();
-        text.AppendLine("| Model | MAE | Pinball (0.1/0.9) | Pinball at median | Interval coverage | Points |");
+        text.AppendLine(report.ExampleSignOff.Label);
+        text.AppendLine();
+        text.AppendLine("| Model | MAE | Pinball before | Coverage before | Pinball after | Coverage after |");
         text.AppendLine("| --- | ---: | ---: | ---: | ---: | ---: |");
         foreach (var model in report.Models)
         {
-            text.AppendLine($"| {model.DisplayName} | {model.Mae:F2} | {model.Pinball:F2} | {model.PinballAtMedian:F2} | {model.Coverage:P2} | {model.Points} |");
+            text.AppendLine($"| {model.DisplayName} | {model.Mae:F2} | {model.PinballBefore:F2} | {model.CoverageBefore:P2} | {model.PinballAfter:F2} | {model.CoverageAfter:P2} |");
+        }
+
+        text.AppendLine();
+        text.AppendLine("## Interval calibration");
+        text.AppendLine();
+        text.AppendLine("Before is the residual 10th/90th percentile band. After adds the split-conformal adjustment. The served band stays the before band until a person signs a calibration that cleared the margin.");
+        text.AppendLine();
+        foreach (var interval in report.Intervals)
+        {
+            text.AppendLine($"- `{interval.Model}`: outcome `{interval.Outcome}`. {interval.Reason}");
         }
 
         text.AppendLine();

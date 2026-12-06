@@ -33,6 +33,28 @@ public class RuleTests
     }
 
     [Fact]
+    public void Split_conformal_quantile_uses_the_finite_sample_rank()
+    {
+        var four = ScoreMath.SplitConformalQuantile([1, 2, 3, 10], 0.20);
+        Assert.Equal(10, four);
+        var nine = ScoreMath.SplitConformalQuantile([1, 2, 3, 4, 5, 6, 7, 8, 9], 0.20);
+        Assert.Equal(8, nine);
+    }
+
+    [Fact]
+    public void Calibration_is_not_kept_without_a_closer_band_and_is_never_auto_signed()
+    {
+        var rejected = IntervalCalibrationRule.Decide("fasttree", 100, 0.745, 130, 0.81);
+        Assert.Equal("rejected_margin", rejected.Outcome);
+        Assert.False(rejected.SignedOff);
+
+        var pending = IntervalCalibrationRule.Decide("fasttree", 100, 0.745, 101, 0.80);
+        Assert.Equal("pending_signoff", pending.Outcome);
+        Assert.True(pending.MarginMet);
+        Assert.False(pending.SignedOff);
+    }
+
+    [Fact]
     public void Psi_is_zero_for_the_same_sample_and_positive_after_a_shift()
     {
         var stable = Enumerable.Range(0, 200).Select(i => Math.Sin(i) * 10).ToArray();

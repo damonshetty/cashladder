@@ -1,7 +1,6 @@
 import { Component, inject } from '@angular/core';
 import { RouterLink, RouterLinkActive, RouterOutlet } from '@angular/router';
-import { ApiService } from './api.service';
-import { Meta } from './models';
+import { DeskMeta } from './desk-meta';
 
 @Component({
   selector: 'app-root',
@@ -11,8 +10,8 @@ import { Meta } from './models';
     <div class="app">
       <aside class="rail">
         <div>
-          <div class="brand">{{ meta?.name || 'Desk' }}</div>
-          <p class="tag">{{ meta?.tagline }}</p>
+          <div class="brand">{{ desk.meta()?.name || 'Desk' }}</div>
+          <p class="tag">{{ desk.meta()?.tagline }}</p>
         </div>
         <nav class="nav">
           <a routerLink="/ladder" routerLinkActive="active">Ladder</a>
@@ -22,26 +21,19 @@ import { Meta } from './models';
           <a routerLink="/log" routerLinkActive="active">Governance log</a>
         </nav>
         <p class="fine">
-          As of {{ meta?.asOf }}<br />
-          Explainer {{ meta?.explainer }}<br />
-          Champion {{ meta?.modelName }}
+          As of {{ desk.meta()?.asOf }}<br />
+          Explainer {{ desk.meta()?.explainer }}<br />
+          Pin {{ desk.meta()?.modelName }}<br />
+          Proposal {{ desk.meta()?.proposal }}
         </p>
       </aside>
       <main class="main">
-        <div class="banner">{{ meta?.disclaimer }}</div>
+        <div class="banner">{{ desk.meta()?.disclaimer }}</div>
         <router-outlet />
       </main>
     </div>
   `,
 })
 export class AppComponent {
-  private readonly api = inject(ApiService);
-  meta: Meta | null = null;
-
-  constructor() {
-    this.api.meta().subscribe((meta) => {
-      this.meta = meta;
-      document.title = meta.name;
-    });
-  }
+  readonly desk = inject(DeskMeta);
 }

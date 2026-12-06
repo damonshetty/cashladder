@@ -8,15 +8,16 @@ This is a forecast desk for three fictional funds. It builds a 10-business-day c
 
 The forecast bake-off is walk-forward: a naive horizon mean, a ridge model with calendar features, and ML.NET FastTree. They are scored with MAE, pinball loss, and interval coverage. A challenger is promoted only if it beats the champion by 5% MAE, does not worsen pinball by more than 2%, keeps coverage at or above 70%, and a person signs off. A PSI and rolling-error monitor says when to refit. The refit still cannot take the pin on its own.
 
-Measured on this seed, FastTree is the champion (MAE £88,443, pinball £23,278, coverage 74.50%). Ridge is not promoted: its MAE is 41% higher. The full table is in [`docs/ADR-001.md`](docs/ADR-001.md) and [`artifacts/backtest-report.md`](artifacts/backtest-report.md).
+Measured on this seed, FastTree is the leading proposal (MAE £88,443, pinball £23,278, coverage 74.50%) and stays **pending** until someone signs it on the scorecard. The opening pin is naive, via an example sign-off labelled as not a live approval. Ridge is not queued: its MAE is 41% higher than FastTree. Split conformal intervals are scored beside the residual-quantile bands; FastTree's calibrated coverage is 79.58% and its pinball is 2.1% worse, so that band is not served. The full table is in [`docs/ADR-001.md`](docs/ADR-001.md) and [`artifacts/backtest-report.md`](artifacts/backtest-report.md).
 
 ## Two-minute demo
 
-1. Start the stack (below) and open <http://localhost:8080>. The header shows the product name. The banner is the synthetic-data line.
-2. Stay on **Harbour Sterling Bond**. The first ladder day drops under the buffer. That drop is a seeded equity purchase that is already known, not a guessed flow. The band is the published interval.
-3. Open **Flags**, then the Harbour shortfall. The note cites that purchase and the computed closing numbers. The linear terms underneath are a ridge attribution, not the production closing cash.
-4. Type your name and **Approve** the funding draft. Cash does not move. Open **Governance log** and check the new `action_approved` row and "chain intact".
-5. Open **Scorecard**. FastTree is the champion. The ridge challenger is `rejected_margin`. Northwind's subscription PSI is in the retrain band because the generator planted a regime shift. **Run refit** records an evaluation; it does not replace the pin unless the margin is cleared and the sign-off box is ticked.
+1. Start the stack (below) and open <http://localhost:8091>. The header shows the product name. The banner is the synthetic-data line.
+2. Open **Scorecard**. The pin is the naive model, with the example sign-off called out as not a live approval. FastTree is pending. Type your name and **Sign off**. The ladder then serves FastTree. The calibration rows show coverage and pinball before and after; only a row that cleared the margin can be signed.
+3. Open **Ladder** and stay on **Harbour Sterling Bond**. The first ladder day drops under the buffer. That drop is a seeded equity purchase that is already known, not a guessed flow. The band is the residual-quantile interval.
+4. Open **Flags**, then the Harbour shortfall. The note cites that purchase and the computed closing numbers. The linear terms underneath are a ridge attribution, not the production closing cash.
+5. Type your name and **Approve** the funding draft. Cash does not move. Open **Governance log** and check the new `action_approved` row, the example sign-off row, and "chain intact".
+6. Back on **Scorecard**, ridge is `rejected_margin`. Northwind's subscription PSI is in the retrain band because the generator planted a regime shift. **Run refit** records an evaluation; it does not replace the pin unless the margin is cleared and the sign-off box is ticked.
 
 ## Run with Docker
 
@@ -26,7 +27,7 @@ Docker Desktop on Windows, Linux containers (the usual setting). From the reposi
 docker compose up --build
 ```
 
-Then open <http://localhost:8080>. The first build publishes the API and runs the backtest inside the image, so give it a few minutes. Later starts are quicker. The database is a named volume, not a Windows path, so Docker Desktop does not need a drive share. The dashboard container shares the API container's network, and port 8080 on the host is the only one published.
+Then open <http://localhost:8091>. The first build publishes the API and runs the backtest inside the image, so give it a few minutes. Later starts are quicker. The database is a named volume, not a Windows path, so Docker Desktop does not need a drive share. The dashboard container shares the API container's network, and port 8091 on the host is the only one published.
 
 No API key is required. The explainer is the template.
 

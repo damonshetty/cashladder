@@ -41,8 +41,8 @@ File.WriteAllText(mdPath, ReportMarkdown.Render(report));
 ReportStore.Save(jsonPath, report);
 Console.WriteLine($"Wrote {jsonPath}");
 
-var live = LiveDesk.Create(book, report.Champion);
-Console.WriteLine($"Flags {live.Flags.Count}.");
+var live = LiveDesk.Create(book, report.ProductionPin);
+Console.WriteLine($"Pin {report.ProductionPin}. Flags {live.Flags.Count}.");
 foreach (var flag in live.Flags)
 {
     Console.WriteLine($"  {flag.Kind} {flag.FundId} {flag.ValueDate:yyyy-MM-dd} amount {flag.ActionAmount:F0} p50 context {flag.Context.ClosingP50:F0}");

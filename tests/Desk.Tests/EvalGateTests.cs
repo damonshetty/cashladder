@@ -21,8 +21,20 @@ public class EvalGateTests
         var failures = RegressionGate.Evaluate(report, book, baseline!);
         Assert.True(failures.Count == 0, string.Join("; ", failures));
 
-        Assert.Contains(report.Promotions, promotion => promotion.Outcome == "promoted");
-        Assert.Contains(report.Promotions, promotion => promotion.Outcome != "promoted");
+        Assert.Equal("naive", report.ProductionPin);
+        Assert.Contains("Not a live approval", report.ExampleSignOff.Label);
+        Assert.False(report.ExampleSignOff.IsLiveApproval);
+        Assert.Contains(report.Promotions, promotion => promotion.Outcome == "pending_signoff" && !promotion.SignedOff);
+        Assert.Contains(report.Promotions, promotion => promotion.Outcome == "rejected_margin");
+        Assert.DoesNotContain(report.Promotions, promotion => promotion.Outcome == "promoted");
+        Assert.All(report.Intervals, interval => Assert.False(interval.SignedOff));
+        Assert.All(report.Models, model =>
+        {
+            Assert.True(model.PinballBefore > 0);
+            Assert.True(model.PinballAfter > 0);
+            Assert.InRange(model.CoverageBefore, 0, 1);
+            Assert.InRange(model.CoverageAfter, 0, 1);
+        });
         var champion = report.Models.Single(model => model.Name == report.Champion);
         Assert.True(champion.Coverage >= PromotionRule.MinCoverage);
         Assert.True(champion.Mae > 0);

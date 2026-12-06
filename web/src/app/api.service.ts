@@ -39,6 +39,14 @@ export class ApiService {
     return this.http.get<Scorecard>('/api/scorecard');
   }
 
+  signOff(challenger: string, actor: string, note: string) {
+    return this.http.post(`/api/promotions/${challenger}/signoff`, { actor, note });
+  }
+
+  signOffInterval(model: string, actor: string, note: string) {
+    return this.http.post(`/api/intervals/${model}/signoff`, { actor, note });
+  }
+
   retrain(actor: string, signOff: boolean) {
     return this.http.post<{
       outcome: string;

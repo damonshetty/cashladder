@@ -9,7 +9,33 @@ public sealed record ModelScore
     public double Pinball { get; init; }
     public double PinballAtMedian { get; init; }
     public double Coverage { get; init; }
+    public double PinballBefore { get; init; }
+    public double CoverageBefore { get; init; }
+    public double PinballAfter { get; init; }
+    public double CoverageAfter { get; init; }
+    public string IntervalMethod { get; init; } = "residual-quantiles";
     public int Points { get; init; }
+}
+
+public sealed record IntervalComparison
+{
+    public string Model { get; init; } = "";
+    public double PinballBefore { get; init; }
+    public double CoverageBefore { get; init; }
+    public double PinballAfter { get; init; }
+    public double CoverageAfter { get; init; }
+    public bool MarginMet { get; init; }
+    public bool SignedOff { get; init; }
+    public string Outcome { get; init; } = "";
+    public string Reason { get; init; } = "";
+}
+
+public sealed record ExampleSignOff
+{
+    public string Model { get; init; } = "";
+    public string Version { get; init; } = "";
+    public string Label { get; init; } = "";
+    public bool IsLiveApproval { get; init; }
 }
 
 public sealed record HorizonScore
@@ -75,7 +101,11 @@ public sealed record BacktestReport
     public double MinCoverage { get; init; }
     public string Champion { get; init; } = "";
     public string ChampionVersion { get; init; } = "";
+    public string ProductionPin { get; init; } = "";
+    public string ProductionPinVersion { get; init; } = "";
+    public ExampleSignOff ExampleSignOff { get; init; } = new();
     public List<ModelScore> Models { get; init; } = new();
+    public List<IntervalComparison> Intervals { get; init; } = new();
     public List<HorizonScore> ChampionByHorizon { get; init; } = new();
     public List<FundScore> ChampionByFund { get; init; } = new();
     public List<PromotionRecord> Promotions { get; init; } = new();

@@ -4,23 +4,33 @@ Synthetic data. Personal portfolio project. Not a real treasury system.
 
 Walk-forward MAE of cumulative uncertain cash. That error is the closing-balance error, because known flows and the opening balance cancel.
 
-Pipeline `1`. Seed `20261206`. Origins scored `373`. Points scored `11190`. Refit stride `10` business days.
+Pipeline `2`. Seed `20261206`. Origins scored `373`. Points scored `11190`. Refit stride `10` business days.
 
 Nominal interval `80%`. Promotion margin `5%` MAE. Minimum coverage `70%`.
 
-Production champion: `fasttree` (`fasttree-1.0.0`).
+Metric leader: `fasttree` (`fasttree-1.0.0`). Production pin: `naive` (`naive-1.0.0`).
 
-| Model | MAE | Pinball (0.1/0.9) | Pinball at median | Interval coverage | Points |
+Example sign-off in the synthetic book. Not a live approval.
+
+| Model | MAE | Pinball before | Coverage before | Pinball after | Coverage after |
 | --- | ---: | ---: | ---: | ---: | ---: |
-| Naive horizon mean | 196229.47 | 45588.44 | 98114.73 | 76.88% | 11190 |
-| Ridge calendar | 124712.56 | 29144.10 | 62356.28 | 75.02% | 11190 |
-| ML.NET FastTree | 88443.12 | 23278.18 | 44221.56 | 74.50% | 11190 |
+| Naive horizon mean | 196229.47 | 45588.44 | 76.88% | 48472.37 | 80.41% |
+| Ridge calendar | 124712.56 | 29144.10 | 75.02% | 29423.40 | 79.70% |
+| ML.NET FastTree | 88443.12 | 23278.18 | 74.50% | 23761.15 | 79.58% |
+
+## Interval calibration
+
+Before is the residual 10th/90th percentile band. After adds the split-conformal adjustment. The served band stays the before band until a person signs a calibration that cleared the margin.
+
+- `naive`: outcome `rejected_margin`. Coverage does not move at least 3 points closer to the 80% band, so the adjustment is not used.
+- `statistical`: outcome `pending_signoff`. The calibrated band is closer to 80% and pinball stays within 2%. A person still has to sign off before it is served.
+- `fasttree`: outcome `rejected_margin`. Pinball loss is more than 2% worse, so the wider band is not used.
 
 ## Promotion
 
-Production starts on the naive incumbent. The seeded operations role signs the lower-MAE challenger only when it clears the margin. The other challenger is submitted with no signature, so it cannot be promoted by the metrics alone.
+The opening pin is an example sign-off stored in the synthetic book. It is not a live approval. A challenger stays pending until a person signs it in the desk. Metrics alone do not move the pin.
 
-- `fasttree` against `naive`: outcome `promoted`, MAE improvement `54.93%`, margin met `True`, signed off `True`. The challenger beat the incumbent by the margin and a person signed off.
+- `fasttree` against `naive`: outcome `pending_signoff`, MAE improvement `54.93%`, margin met `True`, signed off `False`. The metrics clear the margin. A person still has to sign off before this model can serve.
 - `statistical` against `fasttree`: outcome `rejected_margin`, MAE improvement `-41.01%`, margin met `False`, signed off `False`. MAE does not beat the incumbent by the required margin, so the challenger is not promoted.
 
 ## Champion by horizon

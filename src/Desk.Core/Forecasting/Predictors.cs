@@ -9,7 +9,10 @@ public readonly record struct Prediction(double Point, double Lo, double Hi);
 public interface ICashModel : IDisposable
 {
     string Name { get; }
+    bool ServeCalibrated { get; set; }
     Prediction Predict(in FeatureVector row);
+    Prediction PredictRaw(in FeatureVector row);
+    Prediction PredictCalibrated(in FeatureVector row);
     double ProbabilityBelow(in FeatureVector row, double threshold);
 }
 
@@ -124,45 +127,133 @@ internal static class IntervalMath
     }
 }
 
-internal sealed class NaiveModel : ICashModel
+/// <summary>
+/// Residual-quantile intervals, plus a split-conformal adjustment fit on a later slice of the same past window.
+/// The forecast origin is never in either slice.
+/// </summary>
+internal sealed class HorizonIntervals
 {
-    private readonly Dictionary<(int Fund, int Horizon), double> _means;
-    private readonly double[] _q10;
-    private readonly double[] _q90;
+    private readonly double[] _rawLo;
+    private readonly double[] _rawHi;
+    private readonly double[] _baseLo;
+    private readonly double[] _baseHi;
+    private readonly double[] _adjust;
     private readonly List<double>[] _residuals;
     private readonly List<double> _allResiduals;
 
-    private NaiveModel(
-        Dictionary<(int Fund, int Horizon), double> means,
-        double[] q10,
-        double[] q90,
+    private HorizonIntervals(
+        double[] rawLo,
+        double[] rawHi,
+        double[] baseLo,
+        double[] baseHi,
+        double[] adjust,
         List<double>[] residuals)
     {
-        _means = means;
-        _q10 = q10;
-        _q90 = q90;
+        _rawLo = rawLo;
+        _rawHi = rawHi;
+        _baseLo = baseLo;
+        _baseHi = baseHi;
+        _adjust = adjust;
         _residuals = residuals;
-        _allResiduals = residuals.SelectMany(r => r).ToList();
+        _allResiduals = residuals.SelectMany(row => row).ToList();
+    }
+
+    public List<double>[] Residuals => _residuals;
+    public List<double> AllResiduals => _allResiduals;
+
+    public static HorizonIntervals Fit(IReadOnlyList<FeatureVector> calib, Func<FeatureVector, double> point)
+    {
+        var (rawLo, rawHi, residuals) = IntervalMath.ResidualsByHorizon(calib, point);
+        var origins = calib.Select(row => row.OriginIndex).Distinct().OrderBy(origin => origin).ToArray();
+        var half = Math.Max(1, origins.Length / 2);
+        var conformalStart = origins[Math.Min(half, origins.Length - 1)];
+        var quantileRows = calib.Where(row => row.OriginIndex < conformalStart).ToList();
+        var conformalRows = calib.Where(row => row.OriginIndex >= conformalStart).ToList();
+        if (quantileRows.Count < 10 || conformalRows.Count < 10)
+        {
+            quantileRows = calib.ToList();
+            conformalRows = calib.ToList();
+        }
+
+        var (baseLo, baseHi, _) = IntervalMath.ResidualsByHorizon(quantileRows, point);
+        var scores = new List<double>[ModelPipeline.Horizon + 1];
+        var pooled = new List<double>();
+        for (var horizon = 0; horizon <= ModelPipeline.Horizon; horizon++)
+        {
+            scores[horizon] = new List<double>();
+        }
+
+        foreach (var row in conformalRows)
+        {
+            var fitted = point(row);
+            var band = IntervalMath.Build(fitted, baseLo[row.Horizon], baseHi[row.Horizon]);
+            var score = Math.Max(band.Lo - row.Label, row.Label - band.Hi);
+            scores[row.Horizon].Add(score);
+            pooled.Add(score);
+        }
+
+        var adjust = new double[ModelPipeline.Horizon + 1];
+        for (var horizon = 1; horizon <= ModelPipeline.Horizon; horizon++)
+        {
+            var sample = scores[horizon].Count >= 15 ? scores[horizon] : pooled;
+            adjust[horizon] = ScoreMath.SplitConformalQuantile(sample, 1.0 - ModelPipeline.NominalCoverage);
+        }
+
+        return new HorizonIntervals(rawLo, rawHi, baseLo, baseHi, adjust, residuals);
+    }
+
+    public Prediction Raw(double point, int horizon) =>
+        IntervalMath.Build(point, _rawLo[horizon], _rawHi[horizon]);
+
+    public Prediction Calibrated(double point, int horizon)
+    {
+        var band = IntervalMath.Build(point, _baseLo[horizon], _baseHi[horizon]);
+        var lo = band.Lo - _adjust[horizon];
+        var hi = band.Hi + _adjust[horizon];
+        if (lo > hi)
+        {
+            (lo, hi) = (hi, lo);
+        }
+
+        lo = Math.Min(lo, point);
+        hi = Math.Max(hi, point);
+        return new Prediction(point, lo, hi);
+    }
+}
+
+internal sealed class NaiveModel : ICashModel
+{
+    private readonly Dictionary<(int Fund, int Horizon), double> _means;
+    private readonly HorizonIntervals _intervals;
+
+    private NaiveModel(Dictionary<(int Fund, int Horizon), double> means, HorizonIntervals intervals)
+    {
+        _means = means;
+        _intervals = intervals;
     }
 
     public string Name => "naive";
+    public bool ServeCalibrated { get; set; }
 
     public static NaiveModel Fit(IReadOnlyList<FeatureVector> fit, IReadOnlyList<FeatureVector> calib)
     {
         var groups = fit.GroupBy(r => (r.FundIndex, r.Horizon))
             .ToDictionary(g => g.Key, g => g.Average(r => r.Label));
-        var (q10, q90, residuals) = IntervalMath.ResidualsByHorizon(calib, row => Lookup(groups, row));
-        return new NaiveModel(groups, q10, q90, residuals);
+        var intervals = HorizonIntervals.Fit(calib, row => Lookup(groups, row));
+        return new NaiveModel(groups, intervals);
     }
 
-    public Prediction Predict(in FeatureVector row)
-    {
-        var point = Lookup(_means, row);
-        return IntervalMath.Build(point, _q10[row.Horizon], _q90[row.Horizon]);
-    }
+    public Prediction Predict(in FeatureVector row) =>
+        ServeCalibrated ? PredictCalibrated(row) : PredictRaw(row);
+
+    public Prediction PredictRaw(in FeatureVector row) =>
+        _intervals.Raw(Lookup(_means, row), row.Horizon);
+
+    public Prediction PredictCalibrated(in FeatureVector row) =>
+        _intervals.Calibrated(Lookup(_means, row), row.Horizon);
 
     public double ProbabilityBelow(in FeatureVector row, double threshold) =>
-        IntervalMath.ProbabilityBelow(_residuals[row.Horizon], _allResiduals, Lookup(_means, row), threshold);
+        IntervalMath.ProbabilityBelow(_intervals.Residuals[row.Horizon], _intervals.AllResiduals, Lookup(_means, row), threshold);
 
     public void Dispose()
     {
@@ -177,23 +268,18 @@ internal sealed class RidgeModel : ICashModel
     private readonly double[] _beta;
     private readonly double[] _mean;
     private readonly double[] _std;
-    private readonly double[] _q10;
-    private readonly double[] _q90;
-    private readonly List<double>[] _residuals;
-    private readonly List<double> _allResiduals;
+    private readonly HorizonIntervals _intervals;
 
-    private RidgeModel(double[] beta, double[] mean, double[] std, double[] q10, double[] q90, List<double>[] residuals)
+    private RidgeModel(double[] beta, double[] mean, double[] std, HorizonIntervals intervals)
     {
         _beta = beta;
         _mean = mean;
         _std = std;
-        _q10 = q10;
-        _q90 = q90;
-        _residuals = residuals;
-        _allResiduals = residuals.SelectMany(r => r).ToList();
+        _intervals = intervals;
     }
 
     public string Name => "statistical";
+    public bool ServeCalibrated { get; set; }
 
     public static RidgeModel Fit(IReadOnlyList<FeatureVector> fit, IReadOnlyList<FeatureVector> calib)
     {
@@ -258,21 +344,24 @@ internal sealed class RidgeModel : ICashModel
 
         var beta = Solve(gram, rhs);
         double Point(FeatureVector row) => Dot(beta, Standardized(Design(row), mean, std));
-        var (q10, q90, residuals) = IntervalMath.ResidualsByHorizon(calib, Point);
-        return new RidgeModel(beta, mean, std, q10, q90, residuals);
+        var intervals = HorizonIntervals.Fit(calib, Point);
+        return new RidgeModel(beta, mean, std, intervals);
     }
 
-    public Prediction Predict(in FeatureVector row)
-    {
-        var point = Dot(_beta, Standardized(Design(row), _mean, _std));
-        return IntervalMath.Build(point, _q10[row.Horizon], _q90[row.Horizon]);
-    }
+    public Prediction Predict(in FeatureVector row) =>
+        ServeCalibrated ? PredictCalibrated(row) : PredictRaw(row);
 
-    public double ProbabilityBelow(in FeatureVector row, double threshold)
-    {
-        var point = Dot(_beta, Standardized(Design(row), _mean, _std));
-        return IntervalMath.ProbabilityBelow(_residuals[row.Horizon], _allResiduals, point, threshold);
-    }
+    public Prediction PredictRaw(in FeatureVector row) =>
+        _intervals.Raw(PointOf(row), row.Horizon);
+
+    public Prediction PredictCalibrated(in FeatureVector row) =>
+        _intervals.Calibrated(PointOf(row), row.Horizon);
+
+    public double ProbabilityBelow(in FeatureVector row, double threshold) =>
+        IntervalMath.ProbabilityBelow(_intervals.Residuals[row.Horizon], _intervals.AllResiduals, PointOf(row), threshold);
+
+    private double PointOf(FeatureVector row) =>
+        Dot(_beta, Standardized(Design(row), _mean, _std));
 
     public IReadOnlyList<(string Name, double Contribution, double Raw)> Contributions(in FeatureVector row)
     {
@@ -422,25 +511,16 @@ internal sealed class FastTreeModel : ICashModel
 {
     private const double Scale = 1000d;
     private readonly PredictionEngine<TrainRow, ScoreOut> _engine;
-    private readonly double[] _q10;
-    private readonly double[] _q90;
-    private readonly List<double>[] _residuals;
-    private readonly List<double> _allResiduals;
+    private readonly HorizonIntervals _intervals;
 
-    private FastTreeModel(
-        PredictionEngine<TrainRow, ScoreOut> engine,
-        double[] q10,
-        double[] q90,
-        List<double>[] residuals)
+    private FastTreeModel(PredictionEngine<TrainRow, ScoreOut> engine, HorizonIntervals intervals)
     {
         _engine = engine;
-        _q10 = q10;
-        _q90 = q90;
-        _residuals = residuals;
-        _allResiduals = residuals.SelectMany(r => r).ToList();
+        _intervals = intervals;
     }
 
     public string Name => "fasttree";
+    public bool ServeCalibrated { get; set; }
 
     public static FastTreeModel Fit(IReadOnlyList<FeatureVector> fit, IReadOnlyList<FeatureVector> calib)
     {
@@ -476,21 +556,24 @@ internal sealed class FastTreeModel : ICashModel
         var model = pipeline.Fit(data);
         var engine = ml.Model.CreatePredictionEngine<TrainRow, ScoreOut>(model);
         double Point(FeatureVector row) => engine.Predict(ToRow(row, withLabel: false)).Score * Scale;
-        var (q10, q90, residuals) = IntervalMath.ResidualsByHorizon(calib, Point);
-        return new FastTreeModel(engine, q10, q90, residuals);
+        var intervals = HorizonIntervals.Fit(calib, Point);
+        return new FastTreeModel(engine, intervals);
     }
 
-    public Prediction Predict(in FeatureVector row)
-    {
-        var point = _engine.Predict(ToRow(row, withLabel: false)).Score * Scale;
-        return IntervalMath.Build(point, _q10[row.Horizon], _q90[row.Horizon]);
-    }
+    public Prediction Predict(in FeatureVector row) =>
+        ServeCalibrated ? PredictCalibrated(row) : PredictRaw(row);
 
-    public double ProbabilityBelow(in FeatureVector row, double threshold)
-    {
-        var point = _engine.Predict(ToRow(row, withLabel: false)).Score * Scale;
-        return IntervalMath.ProbabilityBelow(_residuals[row.Horizon], _allResiduals, point, threshold);
-    }
+    public Prediction PredictRaw(in FeatureVector row) =>
+        _intervals.Raw(PointOf(row), row.Horizon);
+
+    public Prediction PredictCalibrated(in FeatureVector row) =>
+        _intervals.Calibrated(PointOf(row), row.Horizon);
+
+    public double ProbabilityBelow(in FeatureVector row, double threshold) =>
+        IntervalMath.ProbabilityBelow(_intervals.Residuals[row.Horizon], _intervals.AllResiduals, PointOf(row), threshold);
+
+    private double PointOf(FeatureVector row) =>
+        _engine.Predict(ToRow(row, withLabel: false)).Score * Scale;
 
     public void Dispose() => _engine.Dispose();
 

@@ -20,7 +20,7 @@ public static class ProductInfo
 /// </summary>
 public static class ModelPipeline
 {
-    public const string Version = "1";
+    public const string Version = "2";
     public const int Horizon = 10;
     public const int MinOrigin = 126;
     public const int RollWindow = 21;

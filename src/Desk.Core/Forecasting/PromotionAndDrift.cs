@@ -177,9 +177,86 @@ public static class DriftMonitor
     }
 }
 
+public static class IntervalCalibrationRule
+{
+    public const double CoverageGapMargin = 0.03;
+    public const double PinballSlack = 0.02;
+
+    public static IntervalComparison Decide(
+        string model,
+        double pinballBefore,
+        double coverageBefore,
+        double pinballAfter,
+        double coverageAfter)
+    {
+        var gapBefore = Math.Abs(coverageBefore - ModelPipeline.NominalCoverage);
+        var gapAfter = Math.Abs(coverageAfter - ModelPipeline.NominalCoverage);
+        var coverageCloser = gapBefore - gapAfter >= CoverageGapMargin;
+        var pinballOk = pinballAfter <= pinballBefore * (1.0 + PinballSlack);
+        var floorOk = coverageAfter >= PromotionRule.MinCoverage;
+        var marginMet = coverageCloser && pinballOk && floorOk;
+        string outcome;
+        string reason;
+        if (!marginMet)
+        {
+            outcome = "rejected_margin";
+            reason = coverageCloser
+                ? pinballOk
+                    ? "Calibrated coverage is under the 70% floor, so the adjustment is not used."
+                    : "Pinball loss is more than 2% worse, so the wider band is not used."
+                : "Coverage does not move at least 3 points closer to the 80% band, so the adjustment is not used.";
+        }
+        else
+        {
+            outcome = "pending_signoff";
+            reason = "The calibrated band is closer to 80% and pinball stays within 2%. A person still has to sign off before it is served.";
+        }
+
+        return new IntervalComparison
+        {
+            Model = model,
+            PinballBefore = pinballBefore,
+            CoverageBefore = coverageBefore,
+            PinballAfter = pinballAfter,
+            CoverageAfter = coverageAfter,
+            MarginMet = marginMet,
+            SignedOff = false,
+            Outcome = outcome,
+            Reason = reason,
+        };
+    }
+}
+
 public static class ScoreMath
 {
-    public static double Pinball(double actual, double quantile, double tau)
+    /// <summary>
+/// Finite-sample split-conformal quantile. For n scores and miscoverage alpha,
+/// the rank is ceil((n+1)(1-alpha)), counted from the smallest score.
+/// That is the value added to both ends of a base interval in conformalised quantile regression.
+/// </summary>
+public static double SplitConformalQuantile(IReadOnlyList<double> scores, double alpha)
+{
+    if (scores.Count == 0)
+    {
+        return 0;
+    }
+
+    var sorted = scores.OrderBy(value => value).ToArray();
+    var rank = (int)Math.Ceiling((sorted.Length + 1) * (1.0 - alpha));
+    if (rank < 1)
+    {
+        rank = 1;
+    }
+
+    if (rank > sorted.Length)
+    {
+        return sorted[^1];
+    }
+
+    return sorted[rank - 1];
+}
+
+public static double Pinball(double actual, double quantile, double tau)
     {
         var gap = actual - quantile;
         return gap >= 0 ? tau * gap : (tau - 1) * gap;

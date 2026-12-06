@@ -6,7 +6,7 @@ public static class WalkForwardBacktest
         "Walk-forward MAE of cumulative uncertain cash. That error is the closing-balance error, because known flows and the opening balance cancel.";
 
     public const string SignOffPolicy =
-        "Production starts on the naive incumbent. The seeded operations role signs the lower-MAE challenger only when it clears the margin. The other challenger is submitted with no signature, so it cannot be promoted by the metrics alone.";
+        "The opening pin is an example sign-off stored in the synthetic book. It is not a live approval. A challenger stays pending until a person signs it in the desk. Metrics alone do not move the pin.";
 
     public static BacktestReport Run(SyntheticBook book)
     {
@@ -44,7 +44,8 @@ public static class WalkForwardBacktest
                         var row = view.Vector(fund, origin, horizon, withLabel: true);
                         foreach (var name in ModelCatalog.BakeOffOrder)
                         {
-                            acc[name].Add(fund, horizon, row.Label, models![name].Predict(row));
+                            var model = models![name];
+                            acc[name].Add(fund, horizon, row.Label, model.PredictRaw(row), model.PredictCalibrated(row));
                         }
                     }
                 }
@@ -71,10 +72,19 @@ public static class WalkForwardBacktest
         var other = best == "statistical" ? "fasttree" : "statistical";
         var promotions = new List<PromotionRecord>
         {
-            PromotionRule.Decide(byName["naive"], byName[best], signedOff: true),
+            PromotionRule.Decide(byName["naive"], byName[best], signedOff: false),
+            PromotionRule.Decide(byName[best], byName[other], signedOff: false),
         };
-        var champion = promotions[0].Outcome == "promoted" ? best : "naive";
-        promotions.Add(PromotionRule.Decide(byName[champion], byName[other], signedOff: false));
+        var intervals = ModelCatalog.BakeOffOrder
+            .Select(name => IntervalCalibrationRule.Decide(
+                name,
+                byName[name].PinballBefore,
+                byName[name].CoverageBefore,
+                byName[name].PinballAfter,
+                byName[name].CoverageAfter))
+            .ToList();
+        var champion = best;
+        const string productionPin = "naive";
 
         var championAcc = acc[champion];
         var horizons = new List<HorizonScore>();
@@ -116,7 +126,17 @@ public static class WalkForwardBacktest
             MinCoverage = PromotionRule.MinCoverage,
             Champion = champion,
             ChampionVersion = ModelCatalog.Version(champion),
+            ProductionPin = productionPin,
+            ProductionPinVersion = ModelCatalog.Version(productionPin),
+            ExampleSignOff = new ExampleSignOff
+            {
+                Model = productionPin,
+                Version = ModelCatalog.Version(productionPin),
+                Label = "Example sign-off in the synthetic book. Not a live approval.",
+                IsLiveApproval = false,
+            },
             Models = scores,
+            Intervals = intervals,
             ChampionByHorizon = horizons,
             ChampionByFund = funds,
             Promotions = promotions,
@@ -147,7 +167,8 @@ public static class WalkForwardBacktest
                     }
 
                     var row = view.Vector(fund, origin, horizon, withLabel: true);
-                    acc.Add(fund, horizon, row.Label, model.Predict(row));
+                    var prediction = model.Predict(row);
+                    acc.Add(fund, horizon, row.Label, prediction, prediction);
                 }
             }
 
@@ -185,6 +206,10 @@ public static class WalkForwardBacktest
         public double Pinball { get; private set; }
         public double Pinball50 { get; private set; }
         public int Covered { get; private set; }
+        public double PinballBefore { get; private set; }
+        public int CoveredBefore { get; private set; }
+        public double PinballAfter { get; private set; }
+        public int CoveredAfter { get; private set; }
         public int Count { get; private set; }
         public double[] AbsByHorizon { get; } = new double[ModelPipeline.Horizon + 1];
         public int[] CountByHorizon { get; } = new int[ModelPipeline.Horizon + 1];
@@ -198,17 +223,23 @@ public static class WalkForwardBacktest
             _originCount = 0;
         }
 
-        public void Add(int fund, int horizon, double actual, Prediction prediction)
+        public void Add(int fund, int horizon, double actual, Prediction raw, Prediction calibrated)
         {
-            var error = Math.Abs(actual - prediction.Point);
+            var error = Math.Abs(actual - raw.Point);
             Abs += error;
-            Pinball += 0.5 * (
-                ScoreMath.Pinball(actual, prediction.Lo, 0.10) +
-                ScoreMath.Pinball(actual, prediction.Hi, 0.90));
-            Pinball50 += ScoreMath.Pinball(actual, prediction.Point, 0.50);
-            if (actual >= prediction.Lo && actual <= prediction.Hi)
+            Pinball += IntervalPinball(actual, raw);
+            PinballBefore += IntervalPinball(actual, raw);
+            PinballAfter += IntervalPinball(actual, calibrated);
+            Pinball50 += ScoreMath.Pinball(actual, raw.Point, 0.50);
+            if (Inside(actual, raw))
             {
                 Covered++;
+                CoveredBefore++;
+            }
+
+            if (Inside(actual, calibrated))
+            {
+                CoveredAfter++;
             }
 
             Count++;
@@ -237,7 +268,20 @@ public static class WalkForwardBacktest
             Pinball = Count == 0 ? 0 : Pinball / Count,
             PinballAtMedian = Count == 0 ? 0 : Pinball50 / Count,
             Coverage = Count == 0 ? 0 : Covered / (double)Count,
+            PinballBefore = Count == 0 ? 0 : PinballBefore / Count,
+            CoverageBefore = Count == 0 ? 0 : CoveredBefore / (double)Count,
+            PinballAfter = Count == 0 ? 0 : PinballAfter / Count,
+            CoverageAfter = Count == 0 ? 0 : CoveredAfter / (double)Count,
+            IntervalMethod = "residual-quantiles",
             Points = Count,
         };
+
+        private static double IntervalPinball(double actual, Prediction prediction) =>
+            0.5 * (
+                ScoreMath.Pinball(actual, prediction.Lo, 0.10) +
+                ScoreMath.Pinball(actual, prediction.Hi, 0.90));
+
+        private static bool Inside(double actual, Prediction prediction) =>
+            actual >= prediction.Lo && actual <= prediction.Hi;
     }
 }
