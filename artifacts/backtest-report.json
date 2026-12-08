@@ -1,0 +1,228 @@
+{
+  "fingerprint": "20261206|2|7218|39491020.28|2026-12-04",
+  "pipelineVersion": "2",
+  "seed": 20261206,
+  "originsScored": 373,
+  "pointsScored": 11190,
+  "refitStride": 10,
+  "primaryMetric": "Walk-forward MAE of cumulative uncertain cash. That error is the closing-balance error, because known flows and the opening balance cancel.",
+  "nominalCoverage": 0.8,
+  "maeMargin": 0.05,
+  "minCoverage": 0.7,
+  "champion": "fasttree",
+  "championVersion": "fasttree-1.0.0",
+  "productionPin": "naive",
+  "productionPinVersion": "naive-1.0.0",
+  "exampleSignOff": {
+    "model": "naive",
+    "version": "naive-1.0.0",
+    "label": "Example sign-off in the synthetic book. Not a live approval.",
+    "isLiveApproval": false
+  },
+  "models": [
+    {
+      "name": "naive",
+      "displayName": "Naive horizon mean",
+      "version": "naive-1.0.0",
+      "mae": 196229.46942816893,
+      "pinball": 45588.435320306824,
+      "pinballAtMedian": 98114.73471408446,
+      "coverage": 0.7688114387846291,
+      "pinballBefore": 45588.435320306824,
+      "coverageBefore": 0.7688114387846291,
+      "pinballAfter": 48472.37230188592,
+      "coverageAfter": 0.8041108132260947,
+      "intervalMethod": "residual-quantiles",
+      "points": 11190
+    },
+    {
+      "name": "statistical",
+      "displayName": "Ridge calendar",
+      "version": "statistical-1.0.0",
+      "mae": 124712.5616203493,
+      "pinball": 29144.096743809856,
+      "pinballAtMedian": 62356.28081017465,
+      "coverage": 0.7502234137622877,
+      "pinballBefore": 29144.096743809856,
+      "coverageBefore": 0.7502234137622877,
+      "pinballAfter": 29423.401303734165,
+      "coverageAfter": 0.7969615728328865,
+      "intervalMethod": "residual-quantiles",
+      "points": 11190
+    },
+    {
+      "name": "fasttree",
+      "displayName": "ML.NET FastTree",
+      "version": "fasttree-1.0.0",
+      "mae": 88443.12451685467,
+      "pinball": 23278.1839471999,
+      "pinballAtMedian": 44221.56225842734,
+      "coverage": 0.7450402144772118,
+      "pinballBefore": 23278.1839471999,
+      "coverageBefore": 0.7450402144772118,
+      "pinballAfter": 23761.15203563538,
+      "coverageAfter": 0.7957998212689902,
+      "intervalMethod": "residual-quantiles",
+      "points": 11190
+    }
+  ],
+  "intervals": [
+    {
+      "model": "naive",
+      "pinballBefore": 45588.435320306824,
+      "coverageBefore": 0.7688114387846291,
+      "pinballAfter": 48472.37230188592,
+      "coverageAfter": 0.8041108132260947,
+      "marginMet": false,
+      "signedOff": false,
+      "outcome": "rejected_margin",
+      "reason": "Coverage does not move at least 3 points closer to the 80% band, so the adjustment is not used."
+    },
+    {
+      "model": "statistical",
+      "pinballBefore": 29144.096743809856,
+      "coverageBefore": 0.7502234137622877,
+      "pinballAfter": 29423.401303734165,
+      "coverageAfter": 0.7969615728328865,
+      "marginMet": true,
+      "signedOff": false,
+      "outcome": "pending_signoff",
+      "reason": "The calibrated band is closer to 80% and pinball stays within 2%. A person still has to sign off before it is served."
+    },
+    {
+      "model": "fasttree",
+      "pinballBefore": 23278.1839471999,
+      "coverageBefore": 0.7450402144772118,
+      "pinballAfter": 23761.15203563538,
+      "coverageAfter": 0.7957998212689902,
+      "marginMet": false,
+      "signedOff": false,
+      "outcome": "rejected_margin",
+      "reason": "Pinball loss is more than 2% worse, so the wider band is not used."
+    }
+  ],
+  "championByHorizon": [
+    {
+      "horizon": 1,
+      "mae": 12344.644149501966,
+      "points": 1119
+    },
+    {
+      "horizon": 2,
+      "mae": 13704.67390073822,
+      "points": 1119
+    },
+    {
+      "horizon": 3,
+      "mae": 45322.52707213989,
+      "points": 1119
+    },
+    {
+      "horizon": 4,
+      "mae": 63709.55137700763,
+      "points": 1119
+    },
+    {
+      "horizon": 5,
+      "mae": 80852.58984016509,
+      "points": 1119
+    },
+    {
+      "horizon": 6,
+      "mae": 100392.36712773106,
+      "points": 1119
+    },
+    {
+      "horizon": 7,
+      "mae": 118597.43898047277,
+      "points": 1119
+    },
+    {
+      "horizon": 8,
+      "mae": 135046.85631914562,
+      "points": 1119
+    },
+    {
+      "horizon": 9,
+      "mae": 149031.329644199,
+      "points": 1119
+    },
+    {
+      "horizon": 10,
+      "mae": 165429.26675745042,
+      "points": 1119
+    }
+  ],
+  "championByFund": [
+    {
+      "fundId": "northwind",
+      "mae": 118772.81928234955,
+      "points": 3730
+    },
+    {
+      "fundId": "harbour",
+      "mae": 42653.48008165814,
+      "points": 3730
+    },
+    {
+      "fundId": "meridian",
+      "mae": 103903.07418655824,
+      "points": 3730
+    }
+  ],
+  "promotions": [
+    {
+      "challenger": "fasttree",
+      "against": "naive",
+      "challengerMae": 88443.12451685467,
+      "incumbentMae": 196229.46942816893,
+      "maeImprovement": 0.5492872463316227,
+      "marginMet": true,
+      "signedOff": false,
+      "outcome": "pending_signoff",
+      "reason": "The metrics clear the margin. A person still has to sign off before this model can serve."
+    },
+    {
+      "challenger": "statistical",
+      "against": "fasttree",
+      "challengerMae": 124712.5616203493,
+      "incumbentMae": 88443.12451685467,
+      "maeImprovement": -0.4100876953593236,
+      "marginMet": false,
+      "signedOff": false,
+      "outcome": "rejected_margin",
+      "reason": "MAE does not beat the incumbent by the required margin, so the challenger is not promoted."
+    }
+  ],
+  "drift": {
+    "maxPsi": 8.222725878403146,
+    "psiNet": 7.415625233527147,
+    "psiSubscriptions": 8.222725878403146,
+    "psiRedemptions": 0.21480234074183652,
+    "psiBand": "retrain",
+    "rollingMae": 89960.45742089521,
+    "rollingRatio": 1.0171560300738967,
+    "retrainRecommended": true,
+    "reason": "Population stability on recent inputs is in the retrain band.",
+    "byFund": [
+      {
+        "fundId": "northwind",
+        "psiNet": 7.415625233527147,
+        "psiSubscriptions": 8.222725878403146,
+        "psiRedemptions": 0.15485917245230532
+      },
+      {
+        "fundId": "harbour",
+        "psiNet": 0.12006777557689792,
+        "psiSubscriptions": 0.2353781347641571,
+        "psiRedemptions": 0.21480234074183652
+      },
+      {
+        "fundId": "meridian",
+        "psiNet": 0.20492867871586049,
+        "psiSubscriptions": 0.28475680078218235,
+        "psiRedemptions": 0.15681806142102067
+      }
+    ]
+  }
+}

@@ -1,0 +1,36 @@
+name: desk
+
+services:
+  api:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    environment:
+      ASPNETCORE_URLS: http://0.0.0.0:8080
+      ConnectionStrings__App: Data Source=/data/desk.db
+      Explainer__Provider: ${EXPLAINER_PROVIDER:-Template}
+      Explainer__Endpoint: ${CHAT_ENDPOINT:-}
+      Explainer__Model: ${CHAT_MODEL:-}
+      CHAT_API_KEY: ${CHAT_API_KEY:-}
+    volumes:
+      - desk-data:/data
+    ports:
+      - "8091:80"
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://127.0.0.1:8080/health"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+      start_period: 40s
+
+  web:
+    build:
+      context: ./web
+      dockerfile: Dockerfile
+    network_mode: "service:api"
+    depends_on:
+      api:
+        condition: service_healthy
+
+volumes:
+  desk-data:

@@ -1,0 +1,12 @@
+{
+  "champion": "fasttree",
+  "mae": 88443.12451685467,
+  "pinball": 23278.1839471999,
+  "coverage": 0.7450402144772118,
+  "maeToleranceRatio": 0.05,
+  "pinballToleranceRatio": 0.05,
+  "coverageTolerance": 0.03,
+  "flowCount": 7218,
+  "netCash": 39491020.28,
+  "seed": 20261206
+}
