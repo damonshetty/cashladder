@@ -86,3 +86,7 @@ The dev server proxies `/api` to port 5080 and opens on <http://localhost:4200>.
 | `docs/ADR-001.md` | Why FastTree is the pin, from the measured bake-off |
 
 England and Wales bank holidays are embedded from the public list at <https://www.gov.uk/bank-holidays> so the demo does not call the network.
+
+## Licence
+
+Copyright © 2026 Damon Shetty. All rights reserved. This code is shared for viewing as part of my portfolio and may not be copied, modified or used without permission. See LICENSE.
