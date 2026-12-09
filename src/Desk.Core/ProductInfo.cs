@@ -1,8 +1,8 @@
 namespace Desk;
 
 /// <summary>
-/// Placeholder display name. This is the only place the product name is defined.
-/// Rename the desk by editing <see cref="Name"/>; the API and the dashboard read it from here.
+/// Product display name. This is the only place the product name is defined;
+/// the API and the dashboard read it from here.
 /// </summary>
 public static class ProductInfo
 {

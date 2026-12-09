@@ -2,7 +2,7 @@
 
 Synthetic data. Personal portfolio project. Not a real treasury system.
 
-The on-screen name is the placeholder in `ProductInfo.Name`. This card is about the cash-ladder forecast, not a live treasury model.
+This card covers the cash-ladder forecast. It is not a live treasury model.
 
 ## What it is for
 
