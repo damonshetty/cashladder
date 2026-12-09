@@ -2,7 +2,35 @@
 
 Synthetic data. Personal portfolio project. Not a real treasury system.
 
-The name on the screen is a placeholder. It is defined once, as `Name` in [`src/Desk.Core/ProductInfo.cs`](src/Desk.Core/ProductInfo.cs). The API and the Angular shell read it from there. Rename the desk by editing that constant.
+## At a glance
+
+**What it does:** Fund cash forecasting. It builds a 10-business-day cash ladder for three fictional funds, forecasts the uncertain flows with ML.NET, flags shortfalls and idle cash, and waits for a person to approve the funding or sweep.
+
+**Why it matters in finance:** Fund treasury and operations teams need to know whether each fund will have enough cash to settle trades and pay redemptions, and when idle cash could be swept. This desk shows a walk-forward model bake-off (naive, ridge, ML.NET FastTree), honest error and interval-coverage figures, a promotion rule with human sign-off, and a hash-chained governance log.
+
+**Live demo:** _coming soon (link to be added once deployed)._
+
+**Built with:** C# / .NET 8, ASP.NET Core minimal APIs, ML.NET, SQLite, Angular. All data is synthetic.
+
+## Screenshots
+
+**Cash ladder with forecast interval**
+
+![Cash ladder with forecast interval](docs/screenshots/ladder.png)
+
+**Shortfall and idle-cash flags**
+
+![Shortfall and idle-cash flags](docs/screenshots/flags.png)
+
+**Model scorecard and promotion rule**
+
+![Model scorecard and promotion rule](docs/screenshots/scorecard.png)
+
+**Hash-chained governance log**
+
+![Hash-chained governance log](docs/screenshots/log.png)
+
+The product name shown on screen is defined once, as `Name` in [`src/Desk.Core/ProductInfo.cs`](src/Desk.Core/ProductInfo.cs). The API and the Angular shell read it from there, so the desk can be renamed in one place (a test checks the name appears nowhere else).
 
 This is a forecast desk for three fictional funds. It builds a 10-business-day cash ladder from known flows (trade settlements, subscriptions, redemptions, dividends, fees, FX), forecasts the flows that are not known yet, and draws an interval around closing cash. It flags a shortfall when the low end of the interval is under the buffer, and idle cash when the midpoint is over the sweep threshold. Each flag cites the known flows behind it. The draft action is "request funding" or "sweep". Nothing is marked accepted until a person approves or rejects it, and that decision is appended to a hash-chained log.
 
