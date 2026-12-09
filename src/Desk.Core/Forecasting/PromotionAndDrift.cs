@@ -53,6 +53,23 @@ public static class PromotionRule
     }
 }
 
+public static class RefitPin
+{
+    public static (string Pin, string Version, bool Replaced) Resolve(
+        string pin,
+        string pinVersion,
+        string champion,
+        PromotionRecord decision)
+    {
+        if (decision.Outcome != "promoted")
+        {
+            return (pin, pinVersion, false);
+        }
+
+        return (champion, ModelCatalog.Version(champion) + "-refit", true);
+    }
+}
+
 public static class DriftMonitor
 {
     public const double PsiWatch = 0.10;
@@ -130,7 +147,7 @@ public static class DriftMonitor
             ? championMae
             : championOriginMae.TakeLast(rollingCount).Average();
         var ratio = championMae <= 0 ? 1 : rolling / championMae;
-        var psiBand = maxPsi >= PsiRetrain ? "retrain" : maxPsi >= PsiWatch ? "watch" : "stable";
+        var psiBand = BandFor(maxPsi);
         var retrain = maxPsi >= PsiRetrain || ratio >= RollingRatioRetrain;
         var reason = retrain
             ? maxPsi >= PsiRetrain
@@ -151,6 +168,159 @@ public static class DriftMonitor
             Reason = reason,
             ByFund = byFund,
         };
+    }
+
+    public const int SeriesStride = 10;
+
+    public static string BandFor(double psi) =>
+        psi >= PsiRetrain ? "retrain" : psi >= PsiWatch ? "watch" : "stable";
+
+    /// <summary>
+    /// PSI at each sampled day, using the same reference and recent windows as <see cref="Evaluate"/>.
+    /// Rolling forecast error is the champion's per-fund origin MAE over the last
+    /// <see cref="ModelPipeline.RollingOrigins"/> origins on or before that day, when those errors were stored.
+    /// </summary>
+    public static List<DriftSeriesPoint> Trace(
+        BookView view,
+        IReadOnlyList<OriginError>? origins)
+    {
+        var last = view.AsOfIndex;
+        var start = Math.Max(ModelPipeline.ReferenceDays, ModelPipeline.RecentDays) - 1;
+        if (start > last)
+        {
+            start = last;
+        }
+
+        var points = new List<DriftSeriesPoint>();
+        for (var day = start; day <= last; day += SeriesStride)
+        {
+            points.Add(PointAt(view, day, origins));
+        }
+
+        if (points.Count == 0 || points[^1].DayIndex != last)
+        {
+            points.Add(PointAt(view, last, origins));
+        }
+
+        return points;
+    }
+
+    public static List<BandMembership> RetrainBand(BookView view, DriftSeriesPoint latest)
+    {
+        var names = view.Funds.ToDictionary(fund => fund.Id, fund => fund.Name, StringComparer.Ordinal);
+        var hits = new List<BandMembership>();
+        foreach (var fund in latest.Funds)
+        {
+            Consider(hits, names, fund.FundId, "net", fund.PsiNet);
+            Consider(hits, names, fund.FundId, "subscriptions", fund.PsiSubscriptions);
+            Consider(hits, names, fund.FundId, "redemptions", fund.PsiRedemptions);
+        }
+
+        return hits;
+    }
+
+    private static void Consider(List<BandMembership> hits, Dictionary<string, string> names, string fundId, string flow, double psi)
+    {
+        if (psi < PsiRetrain)
+        {
+            return;
+        }
+
+        hits.Add(new BandMembership
+        {
+            FundId = fundId,
+            FundName = names.TryGetValue(fundId, out var name) ? name : fundId,
+            Flow = flow,
+            Psi = psi,
+        });
+    }
+
+    private static DriftSeriesPoint PointAt(BookView view, int day, IReadOnlyList<OriginError>? origins)
+    {
+        var funds = new List<FundSeriesPoint>();
+        for (var index = 0; index < view.Funds.Count; index++)
+        {
+            var psiNet = Psi(Prefix(view.NetSeries(index), day), Tail(view.NetSeries(index), day));
+            var psiSub = Psi(Prefix(view.SubscriptionSeries(index), day), Tail(view.SubscriptionSeries(index), day));
+            var psiRed = Psi(Prefix(view.RedemptionSeries(index), day), Tail(view.RedemptionSeries(index), day));
+            var psi = Math.Max(psiNet, Math.Max(psiSub, psiRed));
+            funds.Add(new FundSeriesPoint
+            {
+                FundId = view.Funds[index].Id,
+                PsiNet = psiNet,
+                PsiSubscriptions = psiSub,
+                PsiRedemptions = psiRed,
+                RollingMae = RollingMae(origins, index, day),
+                Band = BandFor(psi),
+            });
+        }
+
+        return new DriftSeriesPoint
+        {
+            Date = view.Days[day],
+            DayIndex = day,
+            Funds = funds,
+        };
+    }
+
+    private static double[] Prefix(IReadOnlyList<double> series, int day)
+    {
+        var length = Math.Min(ModelPipeline.ReferenceDays, Math.Min(series.Count, day + 1));
+        var values = new double[length];
+        for (var i = 0; i < length; i++)
+        {
+            values[i] = series[i];
+        }
+
+        return values;
+    }
+
+    private static double[] Tail(IReadOnlyList<double> series, int day)
+    {
+        var end = Math.Min(series.Count, day + 1);
+        var length = Math.Min(ModelPipeline.RecentDays, end);
+        var values = new double[length];
+        for (var i = 0; i < length; i++)
+        {
+            values[i] = series[end - length + i];
+        }
+
+        return values;
+    }
+
+    private static double? RollingMae(IReadOnlyList<OriginError>? origins, int fund, int day)
+    {
+        if (origins is null || origins.Count == 0)
+        {
+            return null;
+        }
+
+        double sum = 0;
+        var count = 0;
+        var eligible = new List<double>();
+        foreach (var origin in origins)
+        {
+            if (origin.Origin > day || fund >= origin.MaeByFund.Count)
+            {
+                continue;
+            }
+
+            eligible.Add(origin.MaeByFund[fund]);
+        }
+
+        if (eligible.Count == 0)
+        {
+            return null;
+        }
+
+        var start = Math.Max(0, eligible.Count - ModelPipeline.RollingOrigins);
+        for (var i = start; i < eligible.Count; i++)
+        {
+            sum += eligible[i];
+            count++;
+        }
+
+        return count == 0 ? null : sum / count;
     }
 
     private static (double[] Reference, double[] Recent) Split(IReadOnlyList<double> series)

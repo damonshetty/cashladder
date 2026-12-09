@@ -10,17 +10,18 @@ namespace Desk.Api;
 public sealed class ChatClientExplainer : IExplainer
 {
     private readonly IChatClient _chat;
-    private readonly ILogger<ChatClientExplainer> _logger;
+    private readonly ILogger _logger;
     private readonly TemplateExplainer _fallback = new();
 
-    public ChatClientExplainer(IChatClient chat, ILogger<ChatClientExplainer> logger)
+    public ChatClientExplainer(IChatClient chat, string providerId, ILogger logger)
     {
         _chat = chat;
         _logger = logger;
+        ProviderId = providerId;
     }
 
-    public string ProviderId => "chat-client";
-    public string Version => "grounded-explain-1";
+    public string ProviderId { get; }
+    public string Version => PromptTexts.ChatVersion;
 
     public async Task<ExplanationResult> ExplainAsync(ExplanationContext context, CancellationToken cancellationToken)
     {
@@ -29,8 +30,7 @@ public sealed class ChatClientExplainer : IExplainer
             var json = System.Text.Json.JsonSerializer.Serialize(context, JsonDefaults.Options);
             var messages = new List<ChatMessage>
             {
-                new(ChatRole.System,
-                    "You explain one cash-ladder flag for an operations desk. Use only numbers, dates, and ids that appear in the JSON. Do not invent figures. If a figure is not in the JSON, leave it out. Write at most 120 words. Cash does not move until a person approves the draft action."),
+                new(ChatRole.System, PromptTexts.ChatSystem),
                 new(ChatRole.User, json),
             };
             var response = await _chat.GetResponseAsync(messages, cancellationToken: cancellationToken);

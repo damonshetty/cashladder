@@ -27,6 +27,8 @@ public static class GovEvents
     public const string ActionRejected = "action_rejected";
     public const string DriftNoted = "drift_noted";
     public const string RetrainEvaluated = "retrain_evaluated";
+    public const string ExplainerEvaluated = "explainer_evaluated";
+    public const string ExplainerPromoted = "explainer_promoted";
 }
 
 public sealed class GovernanceLog : IDisposable

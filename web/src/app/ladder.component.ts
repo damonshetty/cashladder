@@ -1,6 +1,7 @@
 import { Component, inject } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { ApiService } from './api.service';
+import { DeskMeta } from './desk-meta';
 import { Fund, Ladder, gbp } from './models';
 
 @Component({
@@ -8,7 +9,19 @@ import { Fund, Ladder, gbp } from './models';
   standalone: true,
   imports: [RouterLink],
   template: `
-    <h1>Cash ladder</h1>
+    <section class="card" style="margin-bottom: 16px">
+      <h1>What's in this demo</h1>
+      <p class="sub">{{ desk.meta()?.disclaimer }}</p>
+      <div class="grid three">
+        @for (item of tour; track item.title) {
+          <a class="card" [routerLink]="item.link" [fragment]="item.fragment">
+            <strong>{{ item.title }}</strong>
+            <p class="note">{{ item.text }}</p>
+          </a>
+        }
+      </div>
+    </section>
+    <h1 id="ladder">Cash ladder</h1>
     <p class="sub">Next 10 business days. The band is the published interval around closing cash. Known flows are booked; the uncertain part is the forecast.</p>
     @if (error) { <p class="error">{{ error }}</p> }
     <div class="row" style="margin-bottom: 14px">
@@ -80,6 +93,53 @@ import { Fund, Ladder, gbp } from './models';
 })
 export class LadderComponent {
   private readonly api = inject(ApiService);
+  readonly desk = inject(DeskMeta);
+  readonly tour: { title: string; text: string; link: string; fragment?: string }[] = [
+    {
+      title: '10-day cash ladder',
+      text: 'Ten business days of closing cash for three fictional funds. Known settlements stay as figures. The band is the forecast interval.',
+      link: '/ladder',
+      fragment: 'ladder',
+    },
+    {
+      title: 'ML.NET forecast and bake-off',
+      text: 'A naive mean, a ridge model, and ML.NET FastTree, scored walk-forward on MAE, pinball loss, and coverage.',
+      link: '/scorecard',
+      fragment: 'promotion',
+    },
+    {
+      title: 'Interval coverage',
+      text: 'The served band is the residual quantile interval. Split conformal is shown beside it and is used only if it clears the rule.',
+      link: '/scorecard',
+      fragment: 'intervals',
+    },
+    {
+      title: 'Promotion with a person\'s sign-off',
+      text: 'A challenger needs the margin and a name. Metrics alone do not move the pin.',
+      link: '/scorecard',
+      fragment: 'promotion',
+    },
+    {
+      title: 'Drift monitor',
+      text: 'PSI and rolling forecast error by fund and flow, with the retrain band and a refit that cannot take the pin on its own.',
+      link: '/drift',
+    },
+    {
+      title: 'Governance log',
+      text: 'Drafts, approvals, and model decisions in an append-only hash chain.',
+      link: '/log',
+    },
+    {
+      title: 'Explainer scorecard',
+      text: 'The template against optional models, on faithfulness, refusals, injection resistance, and latency. Unrun providers stay not run.',
+      link: '/eval',
+    },
+    {
+      title: 'Version history',
+      text: 'Model and prompt versions with SHA-256 hashes, the eval behind them, and who promoted or rejected each one.',
+      link: '/history',
+    },
+  ];
   funds: Fund[] = [];
   selected = 'harbour';
   ladder: Ladder | null = null;

@@ -253,6 +253,12 @@ public static class ReportMarkdown
             text.AppendLine($"- `{fund.FundId}` PSI net `{fund.PsiNet:F3}`, subscriptions `{fund.PsiSubscriptions:F3}`, redemptions `{fund.PsiRedemptions:F3}`.");
         }
 
+        if (drift.Origins.Count > 0)
+        {
+            text.AppendLine();
+            text.AppendLine($"Champion origin errors stored: `{drift.Origins.Count}`. The drift page uses them for rolling forecast error over time.");
+        }
+
         text.AppendLine();
         return text.ToString();
     }

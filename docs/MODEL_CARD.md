@@ -75,11 +75,11 @@ Inputs are compared with PSI: the first 252 business days against the latest 60.
 - Harbour PSI stays under 0.25 on net, subscriptions, and redemptions.
 - Meridian subscriptions PSI 0.28, just inside the retrain band, without a planted regime. Treat that as a watch item, not as a second story.
 - Rolling MAE over the last 20 origins is £89,960, ratio **1.02** against the walk-forward MAE. The error has not blown out. The refits are keeping up.
-- Retrain is still recommended, because PSI is the trigger at 0.25. A refit does not replace the pin unless it clears the same margin and someone signs.
+- Retrain is still recommended, because PSI is the trigger at 0.25. The drift page plots PSI and rolling forecast error over time. A refit records an evaluation and replaces the pin only when it clears the same margin and someone signs.
 
 ## Explainer
 
-Default explainer `template-1.0.0` prints only fields on the computed flag context. It needs no API key. An optional `IChatClient` provider is selected with `Explainer:Provider=ChatClient` and `CHAT_API_KEY`, `CHAT_ENDPOINT`, and `CHAT_MODEL` from the environment. If that completion contains any number that is not in the context, it is discarded and the template is used.
+Default explainer `template-1.0.0` prints only fields on the computed flag context. It needs no API key. A fixed case set scores it on numeric faithfulness, correct refusals, injection resistance, and latency. An optional local model (`CHAT_ENDPOINT`, `CHAT_MODEL`, `CHAT_API_KEY`) and an optional Azure OpenAI deployment can be scored the same way. Azure stays off unless `AZURE_OPENAI_ENABLED=true`, and it is not called without a cost cap and token prices. Token counts and estimated cost are logged. A provider that was not run is marked not run. An LLM replaces the template only if it beats the template on those safety rates and a person signs off. If a served completion contains any number that is not in the context, it is discarded and the template is used.
 
 ## Limits
 

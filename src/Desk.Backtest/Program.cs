@@ -32,7 +32,7 @@ foreach (var promotion in report.Promotions)
     Console.WriteLine($"  {promotion.Challenger} vs {promotion.Against}: {promotion.Outcome} ({promotion.MaeImprovement:P2})");
 }
 
-Console.WriteLine($"Drift PSI {report.Drift.MaxPsi:F3} {report.Drift.PsiBand}. Retrain {report.Drift.RetrainRecommended}. {report.Drift.Reason}");
+Console.WriteLine($"Drift PSI {report.Drift.MaxPsi:F3} {report.Drift.PsiBand}. Retrain {report.Drift.RetrainRecommended}. Origins {report.Drift.Origins.Count}. {report.Drift.Reason}");
 
 var jsonPath = Path.Combine(output, "backtest-report.json");
 var mdPath = Path.Combine(output, "backtest-report.md");

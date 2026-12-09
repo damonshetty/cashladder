@@ -77,7 +77,7 @@ public static class GroundingChecker
 public sealed class TemplateExplainer : IExplainer
 {
     public string ProviderId => "template";
-    public string Version => "template-1.0.0";
+    public string Version => PromptTexts.TemplateVersion;
 
     public Task<ExplanationResult> ExplainAsync(ExplanationContext context, CancellationToken cancellationToken)
     {

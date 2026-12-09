@@ -107,6 +107,7 @@ public sealed class LiveDesk
     private LiveDesk(
         BookView view,
         string champion,
+        string championVersion,
         IReadOnlyList<FundLadder> ladders,
         IReadOnlyList<FlagDraft> flags,
         LockedScore previousClose,
@@ -114,6 +115,7 @@ public sealed class LiveDesk
     {
         View = view;
         Champion = champion;
+        ChampionVersion = championVersion;
         Ladders = ladders;
         Flags = flags;
         PreviousClose = previousClose;
@@ -122,19 +124,25 @@ public sealed class LiveDesk
 
     public BookView View { get; }
     public string Champion { get; }
-    public string ChampionVersion => ModelCatalog.Version(Champion);
+    public string ChampionVersion { get; }
     public IReadOnlyList<FundLadder> Ladders { get; }
     public IReadOnlyList<FlagDraft> Flags { get; }
     public LockedScore PreviousClose { get; }
     public LockedScore HorizonLock { get; }
 
-    public static LiveDesk Create(SyntheticBook book, string champion, bool serveCalibrated = false)
+    public static LiveDesk Create(
+        SyntheticBook book,
+        string champion,
+        bool serveCalibrated = false,
+        int earliestOrigin = 0,
+        string? modelVersion = null)
     {
         var view = BookView.Build(book);
         var asOf = view.AsOfIndex;
+        var version = string.IsNullOrWhiteSpace(modelVersion) ? ModelCatalog.Version(champion) : modelVersion;
         var ladders = new List<FundLadder>();
         var flags = new List<FlagDraft>();
-        using (var model = FitServing(view, champion, asOf, serveCalibrated))
+        using (var model = FitServing(view, champion, asOf, serveCalibrated, earliestOrigin))
         using (var ridge = (RidgeModel)ModelFitter.FitOne(view, "statistical", asOf, earliestOrigin: 0))
         {
             for (var fund = 0; fund < view.Funds.Count; fund++)
@@ -181,7 +189,7 @@ public sealed class LiveDesk
                     Buffer = spec.Buffer,
                     IdleThreshold = spec.IdleThreshold,
                     ModelName = ModelCatalog.Display(champion),
-                    ModelVersion = ModelCatalog.Version(champion),
+                    ModelVersion = version,
                     Days = days,
                 });
 
@@ -200,10 +208,11 @@ public sealed class LiveDesk
         return new LiveDesk(
             view,
             champion,
+            version,
             ladders,
             flags,
-            ScoreLock(view, champion, asOf - 1, 1, serveCalibrated),
-            ScoreLock(view, champion, asOf - ModelPipeline.Horizon, ModelPipeline.Horizon, serveCalibrated));
+            ScoreLock(view, champion, asOf - 1, 1, serveCalibrated, earliestOrigin),
+            ScoreLock(view, champion, asOf - ModelPipeline.Horizon, ModelPipeline.Horizon, serveCalibrated, earliestOrigin));
     }
 
     private static List<LadderDay> BuildForward(BookView view, ICashModel model, int fund, int origin)
@@ -322,16 +331,16 @@ public sealed class LiveDesk
         };
     }
 
-    private static ICashModel FitServing(BookView view, string champion, int origin, bool serveCalibrated)
+    private static ICashModel FitServing(BookView view, string champion, int origin, bool serveCalibrated, int earliestOrigin)
     {
-        var model = ModelFitter.FitOne(view, champion, origin, earliestOrigin: 0);
+        var model = ModelFitter.FitOne(view, champion, origin, earliestOrigin);
         model.ServeCalibrated = serveCalibrated;
         return model;
     }
 
-    private static LockedScore ScoreLock(BookView view, string champion, int origin, int horizon, bool serveCalibrated)
+    private static LockedScore ScoreLock(BookView view, string champion, int origin, int horizon, bool serveCalibrated, int earliestOrigin)
     {
-        using var model = FitServing(view, champion, origin, serveCalibrated);
+        using var model = FitServing(view, champion, origin, serveCalibrated, earliestOrigin);
         var days = new List<LockedDay>();
         double abs = 0;
         double pinball = 0;
