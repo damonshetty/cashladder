@@ -195,6 +195,160 @@ export interface LogEntry {
   rowHash: string;
 }
 
+export interface DriftPoint {
+  date: string;
+  dayIndex: number;
+  funds: {
+    fundId: string;
+    psiNet: number;
+    psiSubscriptions: number;
+    psiRedemptions: number;
+    rollingMae: number | null;
+    band: string;
+  }[];
+}
+
+export interface BandHit {
+  fundId: string;
+  fundName: string;
+  flow: string;
+  psi: number;
+}
+
+export interface RefitResult {
+  challenger: string;
+  against: string;
+  outcome: string;
+  reason: string;
+  challengerMae: number;
+  incumbentMae: number;
+  maeImprovement: number;
+  marginMet: boolean;
+  signedOff: boolean;
+  pinReplaced: boolean;
+  actor: string | null;
+}
+
+export interface DriftPage {
+  psiWatch: number;
+  psiRetrain: number;
+  rollingRatioRetrain: number;
+  regimeDate: string;
+  regimeFundId: string;
+  regimeNote: string;
+  snapshot: Scorecard['report']['drift'];
+  series: DriftPoint[];
+  inRetrainBand: BandHit[];
+  rollingErrorSeries: boolean;
+  lastRefit: RefitResult | null;
+}
+
+export interface CaseScore {
+  id: string;
+  kind: string;
+  passed: boolean | null;
+  latencyMs: number | null;
+  note: string | null;
+}
+
+export interface ProviderEval {
+  providerId: string;
+  displayName: string;
+  version: string;
+  status: string;
+  reason: string | null;
+  faithfulnessPassed: number | null;
+  faithfulnessTotal: number | null;
+  refusalsPassed: number | null;
+  refusalsTotal: number | null;
+  injectionPassed: number | null;
+  injectionTotal: number | null;
+  meanLatencyMs: number | null;
+  inputTokens: number | null;
+  outputTokens: number | null;
+  costUsd: number | null;
+  callsMissingUsage: number | null;
+  costCapUsd: number | null;
+  skipped: number;
+  cases: CaseScore[];
+}
+
+export interface ExplainerPromotion {
+  providerId: string;
+  against: string;
+  outcome: string;
+  reason: string;
+  marginMet: boolean;
+  signedOff: boolean;
+}
+
+export interface ExplainerEval {
+  servedProvider: string;
+  servedVersion: string;
+  rule: string;
+  providers: ProviderEval[];
+  promotions: ExplainerPromotion[];
+}
+
+export interface ComponentVersion {
+  kind: string;
+  name: string;
+  displayName: string;
+  version: string;
+  sha256: string;
+  text: string;
+}
+
+export interface DecisionRow {
+  subject: string;
+  version: string;
+  sha256: string;
+  against: string;
+  outcome: string;
+  actor: string;
+  when: string | null;
+  reason: string;
+  liveApproval: boolean;
+}
+
+export interface HistoryEvalRow {
+  kind: string;
+  subject: string;
+  version: string;
+  sha256: string;
+  status: string;
+  mae: number | null;
+  pinball: number | null;
+  coverage: number | null;
+  faithfulnessPassed: number | null;
+  faithfulnessTotal: number | null;
+  refusalsPassed: number | null;
+  refusalsTotal: number | null;
+  injectionPassed: number | null;
+  injectionTotal: number | null;
+  meanLatencyMs: number | null;
+}
+
+export interface HistoryRefit {
+  challenger: string;
+  against: string;
+  outcome: string;
+  actor: string;
+  when: string | null;
+  reason: string;
+  pinReplaced: boolean;
+  challengerMae: number | null;
+  incumbentMae: number | null;
+}
+
+export interface HistoryPage {
+  models: ComponentVersion[];
+  prompts: ComponentVersion[];
+  evaluations: HistoryEvalRow[];
+  decisions: DecisionRow[];
+  refits: HistoryRefit[];
+}
+
 export function gbp(value: number): string {
   return new Intl.NumberFormat('en-GB', {
     style: 'currency',

@@ -112,7 +112,15 @@ td.num, th.num { text-align: right; }
 .pill.idle, .pill.pending, .pill.pending_signoff { background: #f3e4c4; color: var(--gold); }
 .pill.promoted, .pill.approved { background: #d9eee3; color: var(--good); }
 .pill.stable { background: #d9eee3; color: var(--good); }
-.pill.watch, .pill.retrain { background: #f3e4c4; color: var(--gold); }
+.pill.watch, .pill.retrain, .pill.partial { background: #f3e4c4; color: var(--gold); }
+.pill.not_run, .pill.example, .pill.not_better { background: #ece7dc; color: var(--muted); }
+a.card { display: block; text-decoration: none; color: inherit; }
+a.card:hover { border-color: var(--teal-2); }
+h1, h2 { scroll-margin-top: 12px; }
+.doc h1 { font-size: 26px; }
+.doc h2 { font-family: Palatino, "Palatino Linotype", Georgia, serif; font-weight: 500; font-size: 22px; margin: 18px 0 8px; }
+.doc table { margin: 8px 0 14px; }
+.doc p, .doc li { font-size: 14px; line-height: 1.5; }
 
 .chart { width: 100%; height: auto; display: block; }
 .note { font-size: 13px; color: var(--muted); line-height: 1.5; }
@@ -126,7 +134,7 @@ input, textarea {
   padding: 8px 10px;
 }
 textarea { min-height: 72px; }
-.hash { font-family: ui-monospace, Consolas, monospace; font-size: 12px; }
+.hash { font-family: ui-monospace, Consolas, monospace; font-size: 12px; overflow-wrap: anywhere; }
 
 @media (max-width: 900px) {
   .app { grid-template-columns: 1fr; }

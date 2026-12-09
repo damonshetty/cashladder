@@ -140,7 +140,14 @@ public static class WalkForwardBacktest
             ChampionByHorizon = horizons,
             ChampionByFund = funds,
             Promotions = promotions,
-            Drift = DriftMonitor.Evaluate(view, championAcc.OriginMae, championScore.Mae),
+            Drift = DriftMonitor.Evaluate(view, championAcc.OriginMae, championScore.Mae) with
+            {
+                Origins = championAcc.OriginMaeByFund.Select((row, index) => new OriginError
+                {
+                    Origin = ModelPipeline.MinOrigin + index,
+                    MaeByFund = row.ToList(),
+                }).ToList(),
+            },
         };
     }
 
@@ -200,6 +207,8 @@ public static class WalkForwardBacktest
         {
             AbsByFund = new double[funds];
             CountByFund = new int[funds];
+            _originAbsByFund = new double[funds];
+            _originCountByFund = new int[funds];
         }
 
         public double Abs { get; private set; }
@@ -216,11 +225,16 @@ public static class WalkForwardBacktest
         public double[] AbsByFund { get; }
         public int[] CountByFund { get; }
         public List<double> OriginMae { get; } = new();
+        public List<double[]> OriginMaeByFund { get; } = new();
+        private readonly double[] _originAbsByFund;
+        private readonly int[] _originCountByFund;
 
         public void BeginOrigin()
         {
             _originAbs = 0;
             _originCount = 0;
+            Array.Clear(_originAbsByFund);
+            Array.Clear(_originCountByFund);
         }
 
         public void Add(int fund, int horizon, double actual, Prediction raw, Prediction calibrated)
@@ -249,6 +263,8 @@ public static class WalkForwardBacktest
             CountByFund[fund]++;
             _originAbs += error;
             _originCount++;
+            _originAbsByFund[fund] += error;
+            _originCountByFund[fund]++;
         }
 
         public void EndOrigin()
@@ -257,6 +273,14 @@ public static class WalkForwardBacktest
             {
                 OriginMae.Add(_originAbs / _originCount);
             }
+
+            var row = new double[_originAbsByFund.Length];
+            for (var fund = 0; fund < row.Length; fund++)
+            {
+                row[fund] = _originCountByFund[fund] == 0 ? 0 : _originAbsByFund[fund] / _originCountByFund[fund];
+            }
+
+            OriginMaeByFund.Add(row);
         }
 
         public ModelScore ToScore(string name) => new()

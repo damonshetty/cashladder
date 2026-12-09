@@ -9,6 +9,7 @@ dist/
 .idea/
 data/*.db
 data/*.db-*
+src/Desk.Api/data/
 .env
 *.log
 TestResults/

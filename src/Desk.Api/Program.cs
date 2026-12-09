@@ -1,42 +1,15 @@
-using System.ClientModel;
 using Desk;
 using Desk.Api;
 using Desk.Explain;
 using Desk.Forecasting;
-using Microsoft.Extensions.AI;
-using OpenAI;
-using OpenAI.Chat;
+using Desk.Reporting;
 
 var builder = WebApplication.CreateBuilder(args);
 builder.Services.AddCors(options => options.AddDefaultPolicy(policy =>
     policy.AllowAnyHeader().AllowAnyMethod().AllowAnyOrigin()));
 
-var provider = builder.Configuration["Explainer:Provider"] ?? "Template";
-var chatKey = Environment.GetEnvironmentVariable("CHAT_API_KEY");
-var chatEndpoint = First(builder.Configuration["Explainer:Endpoint"], Environment.GetEnvironmentVariable("CHAT_ENDPOINT"));
-var chatModel = First(builder.Configuration["Explainer:Model"], Environment.GetEnvironmentVariable("CHAT_MODEL"));
-var useChat = provider.Equals("ChatClient", StringComparison.OrdinalIgnoreCase)
-    && !string.IsNullOrWhiteSpace(chatKey)
-    && !string.IsNullOrWhiteSpace(chatEndpoint)
-    && !string.IsNullOrWhiteSpace(chatModel);
-
-if (useChat)
-{
-    builder.Services.AddSingleton<IChatClient>(_ =>
-    {
-        var client = new ChatClient(
-            chatModel!,
-            new ApiKeyCredential(chatKey!),
-            new OpenAIClientOptions { Endpoint = new Uri(chatEndpoint!) });
-        return client.AsIChatClient();
-    });
-    builder.Services.AddSingleton<IExplainer, ChatClientExplainer>();
-}
-else
-{
-    builder.Services.AddSingleton<IExplainer, TemplateExplainer>();
-}
-
+builder.Services.AddSingleton<TemplateExplainer>();
+builder.Services.AddSingleton(sp => EvalProviders.Create(sp.GetRequiredService<ILoggerFactory>()));
 builder.Services.AddSingleton<DeskRuntime>();
 
 var app = builder.Build();
@@ -168,12 +141,65 @@ app.MapGet("/api/governance", (DeskRuntime desk) =>
     return Results.Ok(new { intact, error, entries = desk.Log.ReadAll() });
 });
 
+app.MapGet("/api/drift", (DeskRuntime desk) => Results.Ok(desk.DriftPage()));
+
+app.MapGet("/api/explainer-eval", async (DeskRuntime desk, CancellationToken ct) =>
+    Results.Ok(await desk.ExplainerEvalAsync(ct)));
+
+app.MapPost("/api/explainer-eval/run", async (DeskRuntime desk, CancellationToken ct) =>
+    Results.Ok(await desk.RunExplainerEvalAsync(ct)));
+
+app.MapPost("/api/explainer-eval/signoff", (ExplainerSignOffBody? body, DeskRuntime desk) =>
+{
+    if (body is null || string.IsNullOrWhiteSpace(body.ProviderId))
+    {
+        return Results.BadRequest(new { error = "A name and a provider are required." });
+    }
+
+    return Results.Ok(desk.SignOffExplainer(body.ProviderId, body.Actor, body.Note));
+});
+
+app.MapGet("/api/history", async (DeskRuntime desk, CancellationToken ct) =>
+    Results.Ok(await desk.HistoryAsync(ct)));
+
+app.MapGet("/api/docs/{name}", (string name) =>
+{
+    var file = name switch
+    {
+        "model-card" => "MODEL_CARD.md",
+        "risk-register" => "RISK_REGISTER.md",
+        _ => null,
+    };
+    if (file is null)
+    {
+        return Results.NotFound();
+    }
+
+    var markdown = ReadDoc(file);
+    var title = name == "model-card" ? "Model card" : "Risk register";
+    return Results.Ok(new { title, markdown, html = MarkdownLite.ToHtml(markdown) });
+});
+
 // Client-side routes (for example /governance) fall back to the Angular shell.
 app.MapFallbackToFile("index.html");
 
 app.Run();
 
-static string? First(string? preferred, string? fallback) =>
-    string.IsNullOrWhiteSpace(preferred) ? fallback : preferred;
+static string ReadDoc(string fileName)
+{
+    var published = Path.Combine(AppContext.BaseDirectory, "docs", fileName);
+    if (File.Exists(published))
+    {
+        return File.ReadAllText(published);
+    }
+
+    var repo = Path.Combine(RepoPaths.Root(), "docs", fileName);
+    if (File.Exists(repo))
+    {
+        return File.ReadAllText(repo);
+    }
+
+    throw new FileNotFoundException($"Missing {fileName}.");
+}
 
 public partial class Program;

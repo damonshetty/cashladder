@@ -1,5 +1,6 @@
 import { DecimalPipe, NgClass } from '@angular/common';
 import { Component, inject } from '@angular/core';
+import { RouterLink } from '@angular/router';
 import { ApiService } from './api.service';
 import { DeskMeta } from './desk-meta';
 import { Scorecard, gbp, pct } from './models';
@@ -7,7 +8,7 @@ import { Scorecard, gbp, pct } from './models';
 @Component({
   selector: 'app-scorecard',
   standalone: true,
-  imports: [DecimalPipe, NgClass],
+  imports: [DecimalPipe, NgClass, RouterLink],
   template: `
     <h1>Model scorecard</h1>
     <p class="sub">Walk-forward on the synthetic history. A challenger is promoted only if it beats the champion by the margin and a person signs off.</p>
@@ -32,7 +33,7 @@ import { Scorecard, gbp, pct } from './models';
         }
       </div>
       <div class="card" style="margin-bottom: 12px">
-        <h2>Promotion</h2>
+        <h2 id="promotion">Promotion</h2>
         <p class="note">{{ card.policy }}</p>
         <label for="signer">Your name</label>
         <input id="signer" [value]="actor" (input)="actor = asInput($event)" />
@@ -46,7 +47,7 @@ import { Scorecard, gbp, pct } from './models';
             }
           </p>
         }
-        <h2>Interval calibration</h2>
+        <h2 id="intervals">Interval calibration</h2>
         <p class="note">Before is the residual quantile band. After is split conformal, fit only on past residuals. It is served only if it clears the margin and a person signs it.</p>
         @for (interval of card.report.intervals; track interval.model) {
           <p>
@@ -80,13 +81,7 @@ import { Scorecard, gbp, pct } from './models';
               }
             </tbody>
           </table>
-          <div style="margin-top: 12px">
-            <label for="actor">Your name, if you run a refit</label>
-            <input id="actor" [value]="actor" (input)="actor = asInput($event)" />
-            <label style="margin-top: 8px"><input type="checkbox" style="width: auto" (change)="signOff = asChecked($event)" /> Sign off if the refit clears the margin</label>
-            <button class="btn primary" style="margin-top: 8px" (click)="retrain()">Run refit</button>
-            @if (retrainMessage) { <p class="note">{{ retrainMessage }}</p> }
-          </div>
+          <p class="note"><a routerLink="/drift">Open the drift monitor</a> for the path over time and to run a refit. A refit does not replace the pin unless the margin is cleared and a person signs off.</p>
         </article>
         <article class="card">
           <h2>Locked forecast, scored later</h2>
@@ -116,8 +111,6 @@ export class ScorecardComponent {
   card: Scorecard | null = null;
   error = '';
   actor = '';
-  signOff = false;
-  retrainMessage = '';
   signMessage = '';
   readonly money = gbp;
   readonly percent = pct;
@@ -135,10 +128,6 @@ export class ScorecardComponent {
 
   asInput(event: Event) {
     return (event.target as HTMLInputElement).value;
-  }
-
-  asChecked(event: Event) {
-    return (event.target as HTMLInputElement).checked;
   }
 
   signModel(challenger: string) {
@@ -171,17 +160,4 @@ export class ScorecardComponent {
     });
   }
 
-  retrain() {
-    if (!this.actor.trim()) {
-      this.retrainMessage = 'Enter your name first.';
-      return;
-    }
-    this.retrainMessage = 'Fitting…';
-    this.api.retrain(this.actor.trim(), this.signOff).subscribe({
-      next: (result) => {
-        this.retrainMessage = `${result.outcome}. ${result.reason} Recent MAE ${gbp(result.challengerMae)}, full-window MAE ${gbp(result.incumbentMae)}.`;
-      },
-      error: () => (this.retrainMessage = 'The refit did not finish.'),
-    });
-  }
 }

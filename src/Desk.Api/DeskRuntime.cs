@@ -10,16 +10,20 @@ public sealed class DeskRuntime : IDisposable
 {
     private readonly object _gate = new();
     private readonly SyntheticBook _book;
-    private readonly IExplainer _explainer;
+    private readonly EvalProviders _evals;
     private readonly GovernanceLog _log;
     private BacktestReport _report;
     private LiveDesk _live;
+    private IExplainer _served;
+    private List<ProviderEvalResult>? _evalResults;
 
     private readonly HashSet<string> _signedIntervals = new(StringComparer.Ordinal);
+    private readonly HashSet<string> _signedExplainers = new(StringComparer.Ordinal);
 
-    public DeskRuntime(IConfiguration configuration, IExplainer explainer, ILogger<DeskRuntime> logger)
+    public DeskRuntime(IConfiguration configuration, TemplateExplainer explainer, EvalProviders evals, ILogger<DeskRuntime> logger)
     {
-        _explainer = explainer;
+        _served = explainer;
+        _evals = evals;
         _book = SyntheticBookGenerator.Generate();
         _report = ReportStore.LoadOrCompute(_book);
         _live = LiveDesk.Create(_book, string.IsNullOrWhiteSpace(_report.ProductionPin) ? _report.Champion : _report.ProductionPin);
@@ -37,7 +41,7 @@ public sealed class DeskRuntime : IDisposable
 
         logger.LogInformation(
             "Desk ready. Explainer {Provider}. Champion {Champion}. Flags {Flags}.",
-            explainer.ProviderId,
+            _served.ProviderId,
             _report.Champion,
             _live.Flags.Count);
     }
@@ -45,7 +49,7 @@ public sealed class DeskRuntime : IDisposable
     public SyntheticBook Book => _book;
     public BacktestReport Report => _report;
     public LiveDesk Live => _live;
-    public IExplainer Explainer => _explainer;
+    public IExplainer Explainer => _served;
     public GovernanceLog Log => _log;
 
     public async Task<IReadOnlyList<FlagView>> FlagsAsync(CancellationToken cancellationToken)
@@ -111,7 +115,7 @@ public sealed class DeskRuntime : IDisposable
             }
         }
 
-        var explanation = await _explainer.ExplainAsync(flag.Context, cancellationToken);
+        var explanation = await _served.ExplainAsync(flag.Context, cancellationToken);
         lock (_gate)
         {
             if (Status(id) != "pending")
@@ -242,8 +246,25 @@ public sealed class DeskRuntime : IDisposable
             Version = ModelCatalog.Version(_report.Champion) + "-refit",
         };
         var decision = PromotionRule.Decide(incumbent, challenger, signOff);
+        var resolved = RefitPin.Resolve(_report.ProductionPin, _report.ProductionPinVersion, _report.Champion, decision);
         lock (_gate)
         {
+            if (resolved.Replaced)
+            {
+                var live = LiveDesk.Create(
+                    _book,
+                    resolved.Pin,
+                    _signedIntervals.Contains(resolved.Pin),
+                    earliest,
+                    resolved.Version);
+                _report = _report with
+                {
+                    ProductionPin = resolved.Pin,
+                    ProductionPinVersion = resolved.Version,
+                };
+                _live = live;
+            }
+
             _log.Append(GovEvents.RetrainEvaluated, actor, new
             {
                 decision.Challenger,
@@ -255,13 +276,17 @@ public sealed class DeskRuntime : IDisposable
                 decision.Reason,
                 incumbentMae = incumbent.Mae,
                 challengerMae = challenger.Mae,
+                pinReplaced = resolved.Replaced,
             });
-            if (decision.Outcome == "promoted")
+            if (resolved.Replaced)
             {
                 _log.Append(GovEvents.ModelPromoted, actor, new
                 {
                     challenger = decision.Challenger,
-                    note = "Refit cleared the margin and was signed off. The served pin stays on the bake-off champion until the next backtest cut.",
+                    note = "Refit cleared the margin and a person signed off, so the pin now serves that fit.",
+                    pinReplaced = true,
+                    example = false,
+                    isLiveApproval = true,
                 });
             }
         }
@@ -277,14 +302,195 @@ public sealed class DeskRuntime : IDisposable
             IncumbentMae = incumbent.Mae,
             MaeImprovement = decision.MaeImprovement,
             Reason = decision.Reason,
+            PinReplaced = resolved.Replaced,
+            Actor = actor,
         };
     }
+
+    public DriftPageView DriftPage()
+    {
+        var series = DriftMonitor.Trace(_live.View, _report.Drift.Origins);
+        var latest = series[^1];
+        return new DriftPageView
+        {
+            PsiWatch = DriftMonitor.PsiWatch,
+            PsiRetrain = DriftMonitor.PsiRetrain,
+            RollingRatioRetrain = DriftMonitor.RollingRatioRetrain,
+            RegimeDate = SyntheticBookGenerator.RegimeDate,
+            RegimeFundId = "northwind",
+            RegimeNote = "The generator raises Northwind subscriptions from this date. That shift is what the retrain band is there to catch.",
+            Snapshot = _report.Drift,
+            Series = series,
+            InRetrainBand = DriftMonitor.RetrainBand(_live.View, latest),
+            RollingErrorSeries = _report.Drift.Origins.Count > 0,
+            LastRefit = LatestRefit(),
+        };
+    }
+
+    public async Task<ExplainerEvalView> ExplainerEvalAsync(CancellationToken cancellationToken)
+    {
+        if (_evalResults is not null)
+        {
+            return ComposeEval();
+        }
+
+        var template = await ExplainerEvalRunner.RunAsync(_evals.Template, cancellationToken);
+        lock (_gate)
+        {
+            _evalResults ??= [template, ExplainerEvalRunner.NotRun(_evals.Ollama), ExplainerEvalRunner.NotRun(_evals.Azure)];
+            return ComposeEval();
+        }
+    }
+
+    public async Task<ExplainerEvalView> RunExplainerEvalAsync(CancellationToken cancellationToken)
+    {
+        var results = new List<ProviderEvalResult>();
+        foreach (var provider in _evals.All)
+        {
+            results.Add(await ExplainerEvalRunner.RunAsync(provider, cancellationToken));
+        }
+
+        lock (_gate)
+        {
+            _evalResults = results;
+            _log.Append(GovEvents.ExplainerEvaluated, "explainer-eval", new
+            {
+                providers = results.Select(result => new
+                {
+                    result.ProviderId,
+                    result.Status,
+                    result.FaithfulnessPassed,
+                    result.FaithfulnessTotal,
+                    result.RefusalsPassed,
+                    result.RefusalsTotal,
+                    result.InjectionPassed,
+                    result.InjectionTotal,
+                    result.MeanLatencyMs,
+                    result.InputTokens,
+                    result.OutputTokens,
+                    result.CostUsd,
+                    result.CallsMissingUsage,
+                }).ToArray(),
+            });
+        }
+
+        return ComposeEval();
+    }
+
+    public ExplainerPromotion SignOffExplainer(string providerId, string actor, string? note)
+    {
+        actor = (actor ?? "").Trim();
+        note = (note ?? "").Trim();
+        if (actor.Length is < 1 or > 80)
+        {
+            throw new ArgumentException("Enter your name (80 characters at most).");
+        }
+
+        lock (_gate)
+        {
+            var current = ComposeEval();
+            var pending = current.Promotions.FirstOrDefault(item =>
+                item.ProviderId == providerId && item.Outcome == "pending_signoff" && item.MarginMet);
+            if (pending is null)
+            {
+                throw new InvalidOperationException("That explainer is not waiting for sign-off.");
+            }
+
+            _signedExplainers.Add(providerId);
+            _served = _evals.Serving(providerId);
+            var signed = pending with
+            {
+                SignedOff = true,
+                Outcome = "promoted",
+                Reason = "The explainer beat the template and a person signed off.",
+            };
+            _log.Append(GovEvents.ExplainerPromoted, actor, new
+            {
+                providerId,
+                note,
+                example = false,
+                isLiveApproval = true,
+                signed.Outcome,
+            });
+            return signed;
+        }
+    }
+
+    public async Task<HistoryDocument> HistoryAsync(CancellationToken cancellationToken)
+    {
+        if (_evalResults is null)
+        {
+            await ExplainerEvalAsync(cancellationToken);
+        }
+
+        return VersionHistory.Build(_report, _log.ReadAll(), _evalResults ?? []);
+    }
+
+    private ExplainerEvalView ComposeEval()
+    {
+        var results = _evalResults ?? _evals.All.Select(ExplainerEvalRunner.NotRun).ToList();
+        var template = results.First(result => result.ProviderId == "template");
+        var promotions = results
+            .Where(result => result.ProviderId != "template")
+            .Select(result => ExplainerPromotionRule.Decide(template, result, _signedExplainers.Contains(result.ProviderId)))
+            .ToList();
+        return new ExplainerEvalView
+        {
+            ServedProvider = _served.ProviderId,
+            ServedVersion = _served.Version,
+            Providers = results,
+            Promotions = promotions,
+            Rule = "An explainer replaces the template only if its faithfulness, refusal, and injection rates are all at least as high and the average is strictly higher, and a person signs off. Latency is recorded and is not a reason to switch.",
+        };
+    }
+
+    private RetrainView? LatestRefit()
+    {
+        foreach (var entry in _log.ReadAll().Reverse())
+        {
+            if (entry.EventType != GovEvents.RetrainEvaluated)
+            {
+                continue;
+            }
+
+            try
+            {
+                using var doc = System.Text.Json.JsonDocument.Parse(entry.PayloadJson);
+                var root = doc.RootElement;
+                return new RetrainView
+                {
+                    Challenger = Text(root, "challenger"),
+                    Against = Text(root, "against"),
+                    Outcome = Text(root, "outcome"),
+                    MarginMet = root.TryGetProperty("marginMet", out var margin) && margin.ValueKind == System.Text.Json.JsonValueKind.True,
+                    SignedOff = root.TryGetProperty("signedOff", out var signed) && signed.ValueKind == System.Text.Json.JsonValueKind.True,
+                    ChallengerMae = root.TryGetProperty("challengerMae", out var challengerMae) && challengerMae.TryGetDouble(out var c) ? c : 0,
+                    IncumbentMae = root.TryGetProperty("incumbentMae", out var incumbentMae) && incumbentMae.TryGetDouble(out var i) ? i : 0,
+                    MaeImprovement = root.TryGetProperty("maeImprovement", out var improvement) && improvement.TryGetDouble(out var m) ? m : 0,
+                    Reason = Text(root, "reason"),
+                    PinReplaced = root.TryGetProperty("pinReplaced", out var replaced) && replaced.ValueKind == System.Text.Json.JsonValueKind.True,
+                    Actor = entry.Actor,
+                };
+            }
+            catch (System.Text.Json.JsonException)
+            {
+                return null;
+            }
+        }
+
+        return null;
+    }
+
+    private static string Text(System.Text.Json.JsonElement root, string name) =>
+        root.TryGetProperty(name, out var value) && value.ValueKind == System.Text.Json.JsonValueKind.String
+            ? value.GetString() ?? ""
+            : "";
 
     public void Dispose() => _log.Dispose();
 
     private async Task<FlagView> ToFlagAsync(FlagDraft flag, CancellationToken cancellationToken)
     {
-        var explanation = await _explainer.ExplainAsync(flag.Context, cancellationToken);
+        var explanation = await _served.ExplainAsync(flag.Context, cancellationToken);
         string status;
         lock (_gate)
         {
@@ -372,8 +578,8 @@ public sealed class DeskRuntime : IDisposable
                 flag.ActionAmount,
                 flag.ValueDate,
                 model = _live.ChampionVersion,
-                explainer = _explainer.ProviderId,
-                explainerVersion = _explainer.Version,
+                explainer = _served.ProviderId,
+                explainerVersion = _served.Version,
             }, clock);
         }
     }
@@ -488,6 +694,32 @@ public sealed record RetrainView
     public double IncumbentMae { get; init; }
     public double MaeImprovement { get; init; }
     public string Reason { get; init; } = "";
+    public bool PinReplaced { get; init; }
+    public string? Actor { get; init; }
+}
+
+public sealed record DriftPageView
+{
+    public double PsiWatch { get; init; }
+    public double PsiRetrain { get; init; }
+    public double RollingRatioRetrain { get; init; }
+    public DateOnly RegimeDate { get; init; }
+    public string RegimeFundId { get; init; } = "";
+    public string RegimeNote { get; init; } = "";
+    public DriftReport Snapshot { get; init; } = new();
+    public List<DriftSeriesPoint> Series { get; init; } = new();
+    public List<BandMembership> InRetrainBand { get; init; } = new();
+    public bool RollingErrorSeries { get; init; }
+    public RetrainView? LastRefit { get; init; }
+}
+
+public sealed record ExplainerEvalView
+{
+    public string ServedProvider { get; init; } = "";
+    public string ServedVersion { get; init; } = "";
+    public string Rule { get; init; } = "";
+    public List<ProviderEvalResult> Providers { get; init; } = new();
+    public List<ExplainerPromotion> Promotions { get; init; } = new();
 }
 
 public sealed record DecisionBody(string Actor, string? Note);
@@ -495,3 +727,5 @@ public sealed record DecisionBody(string Actor, string? Note);
 public sealed record RetrainBody(string Actor, bool SignOff);
 
 public sealed record SignOffBody(string Actor, string? Note);
+
+public sealed record ExplainerSignOffBody(string Actor, string? Note, string ProviderId);

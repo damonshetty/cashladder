@@ -6,7 +6,7 @@ Synthetic data. Personal portfolio project. Not a real treasury system.
 
 **What it does:** Fund cash forecasting. It builds a 10-business-day cash ladder for three fictional funds, forecasts the uncertain flows with ML.NET, flags shortfalls and idle cash, and waits for a person to approve the funding or sweep.
 
-**Why it matters in finance:** Fund treasury and operations teams need to know whether each fund will have enough cash to settle trades and pay redemptions, and when idle cash could be swept. This desk shows a walk-forward model bake-off (naive, ridge, ML.NET FastTree), honest error and interval-coverage figures, a promotion rule with human sign-off, and a hash-chained governance log.
+**Why it matters in finance:** Fund treasury and operations teams need to know whether each fund will have enough cash to settle trades and pay redemptions, and when idle cash could be swept. This desk shows a walk-forward model bake-off (naive, ridge, ML.NET FastTree), honest error and interval-coverage figures, a promotion rule with human sign-off, a PSI and rolling-error drift monitor, a hash-chained governance log, an explainer scorecard, and a version history of what was promoted or rejected.
 
 **Live demo:** <https://ca-cashladder.wonderfultree-debc972e.uksouth.azurecontainerapps.io/> (synthetic data only). It runs on scale-to-zero hosting, so the first load after a quiet spell can take up to about a minute while the app wakes up; after that it is quick. Each wake-up starts again from the seeded demo book, so decisions made by earlier visitors are cleared.
 
@@ -45,7 +45,8 @@ Measured on this seed, FastTree is the leading proposal (MAE Â£88,443, pinball Â
 3. Open **Ladder** and stay on **Harbour Sterling Bond**. The first ladder day drops under the buffer. That drop is a seeded equity purchase that is already known, not a guessed flow. The band is the residual-quantile interval.
 4. Open **Flags**, then the Harbour shortfall. The note cites that purchase and the computed closing numbers. The linear terms underneath are a ridge attribution, not the production closing cash.
 5. Type your name and **Approve** the funding draft. Cash does not move. Open **Governance log** and check the new `action_approved` row, the example sign-off row, and "chain intact".
-6. Back on **Scorecard**, ridge is `rejected_margin`. Northwind's subscription PSI is in the retrain band because the generator planted a regime shift. **Run refit** records an evaluation; it does not replace the pin unless the margin is cleared and the sign-off box is ticked.
+6. Open **Drift**. Northwind's subscription PSI is in the retrain band because the generator planted a regime shift. The charts are PSI by flow and, when the walk-forward file has origin errors, rolling forecast error by fund. **Run refit** records an evaluation. It replaces the pin only when the margin is cleared and the sign-off box is ticked. On this book the recent window does not clear that margin.
+7. Open **Explainer eval**. The template row is a real score of the fixed cases (faithfulness, refusals, injection, latency). Local and Azure rows say **not run** on the live demo, which has no model key. **Version history** shows the ridge `rejected_margin` case, the FastTree sign-off, and SHA-256 hashes of the model definitions and prompts. **About** renders the model card and the risk register. The home page lists the same stops.
 
 ## Run with Docker
 
@@ -57,18 +58,20 @@ docker compose up --build
 
 Then open <http://localhost:8091>. The first build publishes the API and runs the backtest inside the image, so give it a few minutes. Later starts are quicker. The database is a named volume, not a Windows path, so Docker Desktop does not need a drive share. The API container also serves the built Angular dashboard, so port 8091 on the host is the only one published.
 
-No API key is required. The explainer is the template.
+No API key is required. The served explainer is the template. The live demo has no model key, so the explainer scorecard leaves the local model and Azure OpenAI as not run.
 
 Optional local model, still with no key in git. Put these in a `.env` file next to `docker-compose.yml` (that file is gitignored; `.env.example` lists the names):
 
 ```bash
-EXPLAINER_PROVIDER=ChatClient
+EXPLAINER_PROVIDER=Template
 CHAT_ENDPOINT=http://host.docker.internal:11434/v1
 CHAT_MODEL=llama3.2
 CHAT_API_KEY=ollama
 ```
 
-`host.docker.internal` reaches Ollama on the Windows host. If the completion contains a number that is not in the computed flag, the desk discards it and uses the template.
+`host.docker.internal` reaches Ollama on the Windows host. Those variables make the local model available to **Explainer eval**. They do not switch the served text. Sign off on that page only if the model beats the template. If a served completion contains a number that is not in the computed flag, the desk discards it and uses the template.
+
+Azure OpenAI is off unless `AZURE_OPENAI_ENABLED=true`. It also needs an endpoint, a deployment name, a key, a cost cap, and input and output prices in USD per million tokens. The desk does not call it without those. It logs token counts and estimated cost, and it stops when another call would pass the cap or when usage is not reported. Do not commit a key.
 
 Stop with `docker compose down`. Add `-v` if you also want the governance database removed.
 
@@ -99,19 +102,28 @@ The dev server proxies `/api` to port 5080 and opens on <http://localhost:4200>.
 - the champion's MAE or pinball is more than 5% worse than [`baselines/champion-metrics.json`](baselines/champion-metrics.json),
 - interval coverage falls by more than 3 percentage points,
 - the champion name, flow count, or net cash changes,
-- a template explanation contains a number that is not in the computed flag.
+- a template explanation contains a number that is not in the computed flag,
+- the template fails a faithfulness, refusal, or injection case on the fixed explainer set.
+
+The explainer cases also run inside `dotnet test`. To run only that set:
+
+```bash
+dotnet test Desk.sln -c Release --filter FullyQualifiedName~ExplainerEval
+```
+
+That command does not call Ollama or Azure. A provider that is not configured is recorded as not run, with no invented score.
 
 ## Layout
 
 | Path | What it is |
 | --- | --- |
-| `src/Desk.Core` | Synthetic book, walk-forward, promotion rule, drift, template explainer, governance log |
-| `src/Desk.Api` | HTTP API. Optional `IChatClient` explainer |
+| `src/Desk.Core` | Synthetic book, walk-forward, promotion rule, drift path, template explainer, explainer cases, governance log, version history |
+| `src/Desk.Api` | HTTP API. Optional local and Azure explainers, scored only when configured |
 | `src/Desk.Backtest` | Writes `artifacts/backtest-report.json` and `.md` |
-| `web` | Angular ladder, flags, queue, scorecard, log |
-| `docs/MODEL_CARD.md` | What the model is and is not |
-| `docs/RISK_REGISTER.md` | Controls and what they do not cover |
-| `docs/ADR-001.md` | Why FastTree is the pin, from the measured bake-off |
+| `web` | Angular ladder, flags, queue, scorecard, drift, explainer eval, version history, log, about |
+| `docs/MODEL_CARD.md` | What the model is and is not. Rendered on About |
+| `docs/RISK_REGISTER.md` | Controls and what they do not cover. Rendered on About |
+| `docs/ADR-001.md` | Why FastTree is the leading proposal, from the measured bake-off |
 
 England and Wales bank holidays are embedded from the public list at <https://www.gov.uk/bank-holidays> so the demo does not call the network.
 

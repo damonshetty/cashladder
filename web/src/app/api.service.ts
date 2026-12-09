@@ -1,6 +1,6 @@
 import { HttpClient } from '@angular/common/http';
 import { Injectable, inject } from '@angular/core';
-import { ActionItem, Flag, Fund, Ladder, LogEntry, Meta, Scorecard } from './models';
+import { ActionItem, DriftPage, ExplainerEval, Flag, Fund, HistoryPage, Ladder, LogEntry, Meta, Scorecard } from './models';
 
 @Injectable({ providedIn: 'root' })
 export class ApiService {
@@ -55,10 +55,35 @@ export class ApiService {
       incumbentMae: number;
       maeImprovement: number;
       marginMet: boolean;
+      pinReplaced: boolean;
     }>('/api/retrain', { actor, signOff });
   }
 
   governance() {
     return this.http.get<{ intact: boolean; error: string | null; entries: LogEntry[] }>('/api/governance');
+  }
+
+  drift() {
+    return this.http.get<DriftPage>('/api/drift');
+  }
+
+  explainerEval() {
+    return this.http.get<ExplainerEval>('/api/explainer-eval');
+  }
+
+  runExplainerEval() {
+    return this.http.post<ExplainerEval>('/api/explainer-eval/run', {});
+  }
+
+  signOffExplainer(providerId: string, actor: string, note: string) {
+    return this.http.post(`/api/explainer-eval/signoff`, { actor, note, providerId });
+  }
+
+  history() {
+    return this.http.get<HistoryPage>('/api/history');
+  }
+
+  doc(name: 'model-card' | 'risk-register') {
+    return this.http.get<{ title: string; html: string }>(`/api/docs/${name}`);
   }
 }

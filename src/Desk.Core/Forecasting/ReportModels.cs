@@ -73,6 +73,37 @@ public sealed record FundDrift
     public double PsiRedemptions { get; init; }
 }
 
+public sealed record OriginError
+{
+    public int Origin { get; init; }
+    public List<double> MaeByFund { get; init; } = new();
+}
+
+public sealed record FundSeriesPoint
+{
+    public string FundId { get; init; } = "";
+    public double PsiNet { get; init; }
+    public double PsiSubscriptions { get; init; }
+    public double PsiRedemptions { get; init; }
+    public double? RollingMae { get; init; }
+    public string Band { get; init; } = "";
+}
+
+public sealed record DriftSeriesPoint
+{
+    public DateOnly Date { get; init; }
+    public int DayIndex { get; init; }
+    public List<FundSeriesPoint> Funds { get; init; } = new();
+}
+
+public sealed record BandMembership
+{
+    public string FundId { get; init; } = "";
+    public string FundName { get; init; } = "";
+    public string Flow { get; init; } = "";
+    public double Psi { get; init; }
+}
+
 public sealed record DriftReport
 {
     public double MaxPsi { get; init; }
@@ -85,6 +116,7 @@ public sealed record DriftReport
     public bool RetrainRecommended { get; init; }
     public string Reason { get; init; } = "";
     public List<FundDrift> ByFund { get; init; } = new();
+    public List<OriginError> Origins { get; init; } = new();
 }
 
 public sealed record BacktestReport
@@ -131,4 +163,15 @@ public static class ModelCatalog
     };
 
     public static readonly string[] BakeOffOrder = ["naive", "statistical", "fasttree"];
+
+    public static string Definition(string name) => name switch
+    {
+        "naive" =>
+            "naive-1.0.0\nMean of the same horizon on the fit window. No covariates. Residual quantile interval, with split conformal scored beside it and not served unless it clears the margin and a person signs.",
+        "statistical" =>
+            "statistical-1.0.0\nRidge regression. Features: fund, horizon, uncertain days, month-end settlements, dividend pay dates, lag 1, roll 5, roll 21. Residual quantile interval, with split conformal scored beside it.",
+        "fasttree" =>
+            "fasttree-1.0.0\nML.NET FastTree regression on the same features as the ridge model. Residual quantile interval, with split conformal scored beside it.",
+        _ => name,
+    };
 }

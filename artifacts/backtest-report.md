@@ -59,3 +59,5 @@ Max PSI `8.223` (retrain). Rolling MAE `89960.46` (ratio `1.017`). Retrain recom
 - `harbour` PSI net `0.120`, subscriptions `0.235`, redemptions `0.215`.
 - `meridian` PSI net `0.205`, subscriptions `0.285`, redemptions `0.157`.
 
+Champion origin errors stored: `373`. The drift page uses them for rolling forecast error over time.
+
