@@ -8,7 +8,7 @@ Synthetic data. Personal portfolio project. Not a real treasury system.
 
 **Why it matters in finance:** Fund treasury and operations teams need to know whether each fund will have enough cash to settle trades and pay redemptions, and when idle cash could be swept. This desk shows a walk-forward model bake-off (naive, ridge, ML.NET FastTree), honest error and interval-coverage figures, a promotion rule with human sign-off, and a hash-chained governance log.
 
-**Live demo:** _coming soon (link to be added once deployed)._
+**Live demo:** <https://ca-cashladder.wonderfultree-debc972e.uksouth.azurecontainerapps.io/> (synthetic data only). It runs on scale-to-zero hosting, so the first load after a quiet spell can take up to about a minute while the app wakes up; after that it is quick. Each wake-up starts again from the seeded demo book, so decisions made by earlier visitors are cleared.
 
 **Built with:** C# / .NET 8, ASP.NET Core minimal APIs, ML.NET, SQLite, Angular. All data is synthetic.
 
