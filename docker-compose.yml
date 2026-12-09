@@ -15,22 +15,13 @@ services:
     volumes:
       - desk-data:/data
     ports:
-      - "8091:80"
+      - "8091:8080"
     healthcheck:
       test: ["CMD", "curl", "-fsS", "http://127.0.0.1:8080/health"]
       interval: 5s
       timeout: 5s
       retries: 20
       start_period: 40s
-
-  web:
-    build:
-      context: ./web
-      dockerfile: Dockerfile
-    network_mode: "service:api"
-    depends_on:
-      api:
-        condition: service_healthy
 
 volumes:
   desk-data:

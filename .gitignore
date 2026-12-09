@@ -14,3 +14,5 @@ data/*.db-*
 TestResults/
 web/.angular/
 coverage/
+# Angular build copied in for single-container runs
+src/*/wwwroot/
