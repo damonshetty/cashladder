@@ -55,7 +55,7 @@ Docker Desktop on Windows, Linux containers (the usual setting). From the reposi
 docker compose up --build
 ```
 
-Then open <http://localhost:8091>. The first build publishes the API and runs the backtest inside the image, so give it a few minutes. Later starts are quicker. The database is a named volume, not a Windows path, so Docker Desktop does not need a drive share. The dashboard container shares the API container's network, and port 8091 on the host is the only one published.
+Then open <http://localhost:8091>. The first build publishes the API and runs the backtest inside the image, so give it a few minutes. Later starts are quicker. The database is a named volume, not a Windows path, so Docker Desktop does not need a drive share. The API container also serves the built Angular dashboard, so port 8091 on the host is the only one published.
 
 No API key is required. The explainer is the template.
 

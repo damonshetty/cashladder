@@ -53,6 +53,10 @@ app.UseExceptionHandler(handler => handler.Run(async context =>
 }));
 app.UseCors();
 
+// Serve the built Angular app (copied to wwwroot in the container image) from the same origin as the API.
+app.UseDefaultFiles();
+app.UseStaticFiles();
+
 app.MapGet("/health", (DeskRuntime desk) => Results.Ok(new
 {
     status = "ok",
@@ -163,6 +167,9 @@ app.MapGet("/api/governance", (DeskRuntime desk) =>
     var intact = desk.Log.VerifyChain(out var error);
     return Results.Ok(new { intact, error, entries = desk.Log.ReadAll() });
 });
+
+// Client-side routes (for example /governance) fall back to the Angular shell.
+app.MapFallbackToFile("index.html");
 
 app.Run();
 

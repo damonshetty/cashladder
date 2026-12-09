@@ -159,7 +159,9 @@ public class RuleTests
                 continue;
             }
 
-            var text = File.ReadAllText(file);
+            // Links (the live demo URL, the GitHub repo) may carry the name; only prose and code count.
+            var text = System.Text.RegularExpressions.Regex.Replace(
+                File.ReadAllText(file), @"https?://[^\s)\]>""'`]+", string.Empty);
             if (text.Contains(name, StringComparison.OrdinalIgnoreCase))
             {
                 hits.Add(relative);
