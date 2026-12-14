@@ -159,6 +159,19 @@ app.MapPost("/api/explainer-eval/signoff", (ExplainerSignOffBody? body, DeskRunt
     return Results.Ok(desk.SignOffExplainer(body.ProviderId, body.Actor, body.Note));
 });
 
+app.MapGet("/api/model-comparison", async (string? mode, EvalProviders providers, CancellationToken ct) =>
+{
+    if (mode is not null && mode is not ("recorded" or "live"))
+    {
+        return Results.ValidationProblem(new Dictionary<string, string[]> { ["mode"] = ["Mode must be recorded or live."] });
+    }
+
+    var live = string.Equals(mode, "live", StringComparison.OrdinalIgnoreCase)
+        ? ComparisonLive.FromProviders(providers)
+        : new ComparisonLiveSources();
+    return Results.Ok(await ModelComparison.RunAsync(mode, live, ct));
+});
+
 app.MapGet("/api/history", async (DeskRuntime desk, CancellationToken ct) =>
     Results.Ok(await desk.HistoryAsync(ct)));
 

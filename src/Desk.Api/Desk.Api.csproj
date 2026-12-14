@@ -5,6 +5,7 @@
   <ItemGroup>
     <Content Include="..\..\docs\MODEL_CARD.md" Link="docs\MODEL_CARD.md" CopyToOutputDirectory="PreserveNewest" />
     <Content Include="..\..\docs\RISK_REGISTER.md" Link="docs\RISK_REGISTER.md" CopyToOutputDirectory="PreserveNewest" />
+    <Content Include="..\..\eval\comparison\model-comparison.v1.json" Link="eval\comparison\model-comparison.v1.json" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="..\Desk.Core\Desk.Core.csproj" />

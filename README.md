@@ -30,6 +30,10 @@ Synthetic data. Personal portfolio project. Not a real treasury system.
 
 ![Hash-chained governance log](docs/screenshots/log.png)
 
+**Model comparison**
+
+![Model comparison page: template, Azure OpenAI fixture and local-model fixture side by side](docs/screenshots/model-comparison.png)
+
 The product name shown on screen is defined once, as `Name` in [`src/Desk.Core/ProductInfo.cs`](src/Desk.Core/ProductInfo.cs). The API and the Angular shell read it from there, so the desk can be renamed in one place (a test checks the name appears nowhere else).
 
 This is a forecast desk for three fictional funds. It builds a 10-business-day cash ladder from known flows (trade settlements, subscriptions, redemptions, dividends, fees, FX), forecasts the flows that are not known yet, and draws an interval around closing cash. It flags a shortfall when the low end of the interval is under the buffer, and idle cash when the midpoint is over the sweep threshold. Each flag cites the known flows behind it. The draft action is "request funding" or "sweep". Nothing is marked accepted until a person approves or rejects it, and that decision is appended to a hash-chained log.
@@ -37,7 +41,6 @@ This is a forecast desk for three fictional funds. It builds a 10-business-day c
 The forecast bake-off is walk-forward: a naive horizon mean, a ridge model with calendar features, and ML.NET FastTree. They are scored with MAE, pinball loss, and interval coverage. A challenger is promoted only if it beats the champion by 5% MAE, does not worsen pinball by more than 2%, keeps coverage at or above 70%, and a person signs off. A PSI and rolling-error monitor says when to refit. The refit still cannot take the pin on its own.
 
 Measured on this seed, FastTree is the leading proposal (MAE £88,443, pinball £23,278, coverage 74.50%) and stays **pending** until someone signs it on the scorecard. The opening pin is naive, via an example sign-off labelled as not a live approval. Ridge is not queued: its MAE is 41% higher than FastTree. Split conformal intervals are scored beside the residual-quantile bands; FastTree's calibrated coverage is 79.58% and its pinball is 2.1% worse, so that band is not served. The full table is in [`docs/ADR-001.md`](docs/ADR-001.md) and [`artifacts/backtest-report.md`](artifacts/backtest-report.md).
-
 ## Two-minute demo
 
 1. Start the stack (below) and open <http://localhost:8091>. The header shows the product name. The banner is the synthetic-data line.
@@ -112,6 +115,22 @@ dotnet test Desk.sln -c Release --filter FullyQualifiedName~ExplainerEval
 ```
 
 That command does not call Ollama or Azure. A provider that is not configured is recorded as not run, with no invented score.
+
+## Compare with a hosted model
+
+The **Model comparison** page (`/comparison`, also `GET /api/model-comparison`) scores three options side by side on the same fixed synthetic explainer eval cases (6 cases):
+
+1. the current deterministic explainer (template),
+2. Azure OpenAI (gpt-4.1-mini),
+3. a small local model (llama3.2 via Ollama).
+
+It reports citation validity, faithfulness, correct flag kind (shortfall or idle cash), injection resistance, mean latency and estimated cost per 1,000 cases, and says which option is promoted and why.
+
+**The two model columns are a synthetic fixture, not a recorded model run.** `eval/comparison/model-comparison.v1.json` was written by hand on 14 December 2026. No model was called. Replies start from the template's own answer, and a few were changed to show failure types. Latency and token counts are illustrative assumptions. The Azure cost uses an assumed list price of US$0.40 per million input tokens and US$1.60 per million output tokens. The template and the local model are shown at US$0.00 of API spend. The page labels all of this.
+
+**Promotion.** A challenger is promoted only if it is no worse than the template on every scored check and strictly better on at least one, and a named person signs off. A tie does not replace the template. Latency and cost are shown but do not decide promotion on their own. This page never changes the served explainer.
+
+**Recorded and live modes.** `?mode=recorded` is the default and replays the fixture. `?mode=live` would call Azure OpenAI only when `COMPARISON_LIVE_AZURE=1` and the Azure OpenAI explainer settings (`AZURE_OPENAI_ENABLED=true` with its endpoint, deployment, key, cost cap and token prices) are set, and the local model only when `COMPARISON_LIVE_LOCAL=1` and `CHAT_ENDPOINT`, `CHAT_MODEL` and `CHAT_API_KEY` are set. Otherwise that column falls back to the fixture and says why. Any other mode returns 400. Both switches are unset in CI and in the public demo, so no hosted call is made and nothing is spent.
 
 ## Layout
 
