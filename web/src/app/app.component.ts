@@ -20,6 +20,7 @@ import { DeskMeta } from './desk-meta';
           <a routerLink="/scorecard" routerLinkActive="active">Scorecard</a>
           <a routerLink="/drift" routerLinkActive="active">Drift</a>
           <a routerLink="/eval" routerLinkActive="active">Explainer eval</a>
+          <a routerLink="/comparison" routerLinkActive="active">Model comparison</a>
           <a routerLink="/history" routerLinkActive="active">Version history</a>
           <a routerLink="/log" routerLinkActive="active">Governance log</a>
           <a routerLink="/about" routerLinkActive="active">About</a>
